@@ -39,18 +39,19 @@ CAP_R = 0.0158
 CAP_BOTTOM = 0.1800
 CAP_TOP = 0.1980
 LIP_Z = 0.1835
-LABEL_Z0 = 0.090
-LABEL_Z1 = 0.146
-# Front of the wrap arcs upward (reference has a peaked top edge over the mountains).
-LABEL_ARC = 0.010
-# Free surface at the shoulder/neck — air gap below the cap.
-WATER_Z = 0.158
+# Keep the wrap on the smooth mid-body (ribs end ~0.086, shoulder taper ~0.150).
+LABEL_Z0 = 0.094
+LABEL_Z1 = 0.136
+# Front of the wrap arcs upward (reference peaked top over the mountains).
+LABEL_ARC = 0.019
+# Free surface high in the neck — small air gap under the cap (reference).
+WATER_Z = 0.168
 WALL_THICK = 0.0007
 SEGMENTS = 80  # divisible by 5 so the petaloid base repeats evenly
 
 NAVY = (16 / 255, 52 / 255, 110 / 255, 1)
-# Deep royal navy like the reference cap (Material Preview lights wash lighter blues).
-CAP_BLUE = (6 / 255, 28 / 255, 95 / 255, 1)
+# Near-black navy (low blue channel): area lights otherwise wash the cap cyan.
+CAP_BLUE = (2 / 255, 8 / 255, 22 / 255, 1)
 CREAM = (0.96, 0.94, 0.90, 1)
 # Keep the wrap outside the solidified bottle wall (outer ~BODY_R after solidify).
 LABEL_RADIUS = BODY_R + 0.0018
@@ -137,9 +138,10 @@ def wall_radius(z):
         return BODY_R
     if z < 0.086:
         t = (z - 0.026) / (0.086 - 0.026)
-        envelope = math.sin(math.pi * t) ** 0.45
-        rib = math.sin(t * 11 * math.tau)
-        return BODY_R + 0.00125 * rib * envelope
+        envelope = math.sin(math.pi * t) ** 0.4
+        # ~7–8 major ribs across the grip band (reference product shot).
+        rib = math.sin(t * 7.5 * math.tau)
+        return BODY_R + 0.00235 * rib * envelope
     if z < 0.150:
         return BODY_R
     if z < 0.170:
@@ -231,7 +233,7 @@ def build_bottle():
         rings.append(verts)
 
     zs = [0.026]
-    steps = 11 * 6
+    steps = 8 * 8
     for i in range(1, steps + 1):
         zs.append(0.026 + (0.086 - 0.026) * i / steps)
     for i in range(1, 7):
@@ -259,16 +261,16 @@ def build_bottle():
 
 
 def cap_side_radius(z, theta):
-    teeth = 32
-    wave = abs(math.cos(teeth * theta)) ** 0.42
-    z0 = CAP_BOTTOM + 0.0016
-    z1 = CAP_TOP - 0.0036
+    teeth = 40
+    wave = abs(math.cos(teeth * theta)) ** 0.28
+    z0 = CAP_BOTTOM + 0.0014
+    z1 = CAP_TOP - 0.0032
     if z <= z0 or z >= z1:
         knurl = 0.0
     else:
         band = (z - z0) / (z1 - z0)
-        knurl = math.sin(math.pi * band) ** 0.3
-    return CAP_R * (1 - 0.048 * knurl * (1 - wave))
+        knurl = math.sin(math.pi * band) ** 0.2
+    return CAP_R * (1 - 0.095 * knurl * (1 - wave))
 
 
 def build_cap():
@@ -454,25 +456,24 @@ def build_droplets():
     rng = random.Random(11)
     bm = bmesh.new()
     accepted = []
-    for _ in range(520):
-        z = rng.uniform(0.034, 0.178)
-        # Keep the wrap and the clear neck (water line) readable.
-        if LABEL_Z0 - 0.004 <= z <= LABEL_Z1 + 0.004:
-            continue
-        if z >= WATER_Z - 0.012:
-            continue
-        if z < 0.09 and rng.random() < 0.45:
+    for _ in range(2200):
+        z = rng.uniform(0.028, 0.178)
+        # Reference has dense condensation over the label too; thin only enough to keep type readable.
+        on_label = LABEL_Z0 - 0.002 <= z <= label_top_z(0.0) + 0.002
+        if on_label and rng.random() < 0.38:
             continue
         theta = rng.uniform(0, math.tau)
-        size = rng.uniform(0.00035, 0.00105)
-        point = Vector((wall_radius(z) * math.cos(theta), wall_radius(z) * math.sin(theta), z))
-        if any((point - other).length < 0.0034 for other in accepted):
+        size = rng.uniform(0.00022, 0.00105)
+        # Sit on bottle wall, or slightly outside the label wrap when over the band.
+        radius = LABEL_RADIUS + 0.00035 if on_label else wall_radius(z)
+        point = Vector((radius * math.cos(theta), radius * math.sin(theta), z))
+        if any((point - other).length < 0.00185 for other in accepted):
             continue
         accepted.append(point)
-        normal = surface_normal(z, theta)
-        center = point + normal * (0.00085 + size * 0.28)
-        add_blob(bm, center, normal, size, size * rng.uniform(0.45, 0.7), segments=7, rings=4)
-        if len(accepted) >= 90:
+        normal = surface_normal(min(z, LIP_Z - 0.001), theta)
+        center = point + normal * (0.00055 + size * 0.28)
+        add_blob(bm, center, normal, size, size * rng.uniform(0.35, 0.65), segments=7, rings=4)
+        if len(accepted) >= 420:
             break
     obj = mesh_from_bmesh("Droplets", bm)
     return obj
@@ -596,18 +597,26 @@ def setup_scene_for_editing(scene):
     scene.world = world
     world.use_nodes = True
     background = world.node_tree.nodes["Background"]
-    background.inputs[0].default_value = (0.45, 0.48, 0.52, 1)
-    background.inputs[1].default_value = 1.0
+    # Dark studio like the product photo (clean highlights, no outdoor HDRI mud).
+    background.inputs[0].default_value = (0.02, 0.025, 0.03, 1)
+    background.inputs[1].default_value = 0.35
 
-    # Soft light so Material Preview / Rendered show glass + navy cap without a film set.
-    light_data = bpy.data.lights.new("EditKey", "AREA")
-    light_data.energy = 25.0
-    light_data.size = 0.4
-    light = bpy.data.objects.new("EditKey", light_data)
-    link_object(light)
-    light.location = (-0.2, -0.35, 0.3)
-    aim = Vector((0.0, 0.0, 0.1)) - light.location
-    light.rotation_euler = aim.to_track_quat("-Z", "Y").to_euler()
+    def area(name, location, energy, size, color=(1, 1, 1)):
+        light_data = bpy.data.lights.new(name, "AREA")
+        light_data.energy = energy
+        light_data.size = size
+        light_data.color = color
+        light = bpy.data.objects.new(name, light_data)
+        link_object(light)
+        light.location = location
+        aim = Vector((0.0, 0.0, 0.1)) - Vector(location)
+        light.rotation_euler = aim.to_track_quat("-Z", "Y").to_euler()
+
+    # Soft product-shot lights: keep the navy cap readable and light the grip ribs.
+    area("EditKey", (-0.16, -0.30, 0.22), 7.5, 0.32, (1.0, 0.98, 0.95))
+    area("EditFill", (0.24, -0.18, 0.06), 2.8, 0.40, (0.95, 0.96, 0.98))
+    area("EditRim", (0.0, 0.32, 0.14), 4.5, 0.24, (0.95, 0.97, 1.0))
+    area("EditKick", (0.0, -0.15, -0.02), 2.2, 0.45, (0.9, 0.93, 1.0))
 
 
 def setup_viewport_to_show_textures():
@@ -620,41 +629,40 @@ def setup_viewport_to_show_textures():
                 if space.type != "VIEW_3D":
                     continue
                 space.shading.type = "MATERIAL"
-                # Scene lights on; keep Material Preview's HDRI (the "other land"
-                # refraction through the glass). Scene world alone is flat gray.
+                # Use the dark studio scene world so the bottle matches the reference look.
                 if hasattr(space.shading, "use_scene_lights"):
                     space.shading.use_scene_lights = True
                 if hasattr(space.shading, "use_scene_world"):
-                    space.shading.use_scene_world = False
+                    space.shading.use_scene_world = True
                 if hasattr(space.shading, "color_type"):
                     space.shading.color_type = "TEXTURE"
 
 
 def assign_materials(bottle, cap, water, label, droplets, bubbles):
     plastic, plastic_bsdf, _ = new_principled("BottlePlastic")
-    # Very clear PET: no coat tint, neutral base — water line must read through the shell.
-    set_input(plastic_bsdf, ["Base Color"], (1.0, 1.0, 1.0, 1))
+    # Clear PET with a cool blue tint (reference water-bottle plastic).
+    set_input(plastic_bsdf, ["Base Color"], (0.55, 0.82, 0.98, 1))
     set_input(plastic_bsdf, ["Roughness"], 0.02)
     set_input(plastic_bsdf, ["IOR"], 1.5)
     set_input(plastic_bsdf, ["Transmission Weight", "Transmission"], 1.0)
-    set_input(plastic_bsdf, ["Specular IOR Level", "Specular"], 0.35)
+    set_input(plastic_bsdf, ["Specular IOR Level", "Specular"], 0.45)
     set_input(plastic_bsdf, ["Alpha"], 1.0)
-    set_input(plastic_bsdf, ["Coat Weight"], 0.0)
+    set_input(plastic_bsdf, ["Coat Weight"], 0.15)
+    set_input(plastic_bsdf, ["Coat Roughness"], 0.05)
     set_input(plastic_bsdf, ["Metallic"], 0.0)
     if plastic_bsdf.inputs.get("Thin Wall") is not None:
-        # Shell already has real thickness from Solidify; keep Thin Wall off.
         plastic_bsdf.inputs["Thin Wall"].default_value = False
     configure_glass_eevee(plastic, WALL_THICK)
-    configure_viewport_color(plastic, (0.85, 0.92, 0.98, 0.2))
+    configure_viewport_color(plastic, (0.55, 0.8, 0.96, 0.28))
     bottle.data.materials.append(plastic)
 
     cap_mat, cap_bsdf, _ = new_principled("CapPlastic")
     set_input(cap_bsdf, ["Base Color"], CAP_BLUE)
-    set_input(cap_bsdf, ["Roughness"], 0.72)
+    set_input(cap_bsdf, ["Roughness"], 0.88)
     set_input(cap_bsdf, ["IOR"], 1.45)
     set_input(cap_bsdf, ["Metallic"], 0.0)
     set_input(cap_bsdf, ["Transmission Weight", "Transmission"], 0.0)
-    set_input(cap_bsdf, ["Specular IOR Level", "Specular"], 0.12)
+    set_input(cap_bsdf, ["Specular IOR Level", "Specular"], 0.04)
     set_input(cap_bsdf, ["Coat Weight"], 0.0)
     configure_opaque_eevee(cap_mat)
     configure_viewport_color(cap_mat, (*CAP_BLUE[:3], 1.0))
@@ -823,7 +831,10 @@ def main():
 
     ROOT.mkdir(parents=True, exist_ok=True)
     # Game export first (meshes only; no edit light).
-    bpy.data.objects["EditKey"].hide_render = True
+    edit_lights = ("EditKey", "EditFill", "EditRim", "EditKick")
+    for light_name in edit_lights:
+        if light_name in bpy.data.objects:
+            bpy.data.objects[light_name].hide_render = True
     bpy.ops.export_scene.gltf(
         filepath=str(GLB_PATH),
         export_format="GLB",
@@ -837,7 +848,9 @@ def main():
         use_visible=True,
     )
     print(f"wrote {GLB_PATH}")
-    bpy.data.objects["EditKey"].hide_render = False
+    for light_name in edit_lights:
+        if light_name in bpy.data.objects:
+            bpy.data.objects[light_name].hide_render = False
 
     # Flat preview is optional; the .blend is the source of truth.
     if os.environ.get("WOE_RENDER_PREVIEW") == "1":

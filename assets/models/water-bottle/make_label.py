@@ -1,7 +1,7 @@
 """Build the Bubbling Spring wrap label from the photo reference.
 
-Full-circumference navy/silver stripes, cream wrap, and a front logo crop
-from reference.png (mountains, Bubbling Spring, water-drop emblem).
+Full-circumference navy/silver stripes, cream wrap, and a front logo sized
+to fit the mid-body panel (mountains, Bubbling Spring, water-drop emblem).
 """
 
 import sys
@@ -9,16 +9,16 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageEnhance, ImageOps
 
-WIDTH, HEIGHT = 4096, 1400  # taller so the arched top has room in UVs
+WIDTH, HEIGHT = 4096, 1400
 ROOT = Path(__file__).resolve().parent
 REFERENCE = ROOT / "reference.png"
 
-# Logo width on the wrap — fits the panel with cream margins, full emblem visible.
-FRONT_FRAC = 0.38
-VERT_PAD = 0.06
+# Narrow enough that the full logo reads on the cylindrical front without clipping.
+FRONT_FRAC = 0.34
+VERT_PAD = 0.03
 
-# Crop of the full front logo from the studio photo (incl. arc / mountains / drop).
-REF_CROP = (0.335, 0.388, 0.665, 0.595)
+# Full front logo from the studio photo (mountains / type / drop / waves).
+REF_CROP = (0.34, 0.378, 0.66, 0.608)
 
 NAVY = (16, 48, 102)
 SILVER = (170, 178, 188)
@@ -43,22 +43,23 @@ def extract_front_panel(reference: Path) -> Image.Image:
     w, h = photo.size
     l, t, r, b = REF_CROP
     panel = photo.crop((int(w * l), int(h * t), int(w * r), int(h * b)))
-    panel = ImageOps.autocontrast(panel, cutoff=0.15)
-    panel = ImageEnhance.Contrast(panel).enhance(1.3)
-    panel = ImageEnhance.Color(panel).enhance(1.25)
-    panel = ImageEnhance.Sharpness(panel).enhance(1.4)
+    panel = ImageOps.autocontrast(panel, cutoff=0.12)
+    panel = ImageEnhance.Contrast(panel).enhance(1.35)
+    panel = ImageEnhance.Color(panel).enhance(1.3)
+    panel = ImageEnhance.Sharpness(panel).enhance(1.45)
     return panel
 
 
 def draw_wrap_stripes(draw: ImageDraw.ImageDraw) -> tuple[int, int]:
-    """Blue + silver stripes around the full circumference (top and bottom)."""
-    band = 70
-    # Top stack: navy, silver, navy (matches reference stripe sandwich).
+    band = 78
     draw.rectangle((0, 0, WIDTH, band), fill=NAVY)
-    draw.rectangle((0, int(band * 0.42), WIDTH, int(band * 0.58)), fill=SILVER)
+    draw.rectangle((0, int(band * 0.40), WIDTH, int(band * 0.60)), fill=SILVER)
     draw.rectangle((0, HEIGHT - band, WIDTH, HEIGHT), fill=NAVY)
-    draw.rectangle((0, HEIGHT - int(band * 0.58), WIDTH, HEIGHT - int(band * 0.42)), fill=SILVER)
-    return band + 8, HEIGHT - band - 8
+    draw.rectangle(
+        (0, HEIGHT - int(band * 0.60), WIDTH, HEIGHT - int(band * 0.40)),
+        fill=SILVER,
+    )
+    return band + 6, HEIGHT - band - 6
 
 
 def main():
