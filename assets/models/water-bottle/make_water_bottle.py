@@ -4,9 +4,13 @@ Units are meters. The origin is the bottom center, on the five feet.
 Blender is Z-up; the glTF exporter converts to Y-up, which Godot expects.
 The label faces Blender -Y, which becomes Godot's forward (-Z) after import.
 
-Regenerate:
+Regenerate (writes .blend + .glb; optional flat preview only if asked):
 
     blender --background --python assets/models/water-bottle/make_water_bottle.py
+    WOE_RENDER_PREVIEW=1 blender --background --python assets/models/water-bottle/make_water_bottle.py
+
+In Blender: use Material Preview or Rendered shading. Solid mode ignores glass
+and shows a gray stand-in unless you switch the viewport color to Material/Object.
 """
 
 import math
@@ -530,6 +534,61 @@ def draw_label(path):
     subprocess.check_call([system_python(), str(ROOT / "make_label.py"), str(path)])
 
 
+def configure_viewport_color(mat, rgba):
+    """Solid-mode stand-in color (Material Preview / Rendered use the nodes)."""
+    mat.diffuse_color = rgba
+
+
+def configure_glass_eevee(mat, thickness):
+    """Make transmission readable in Blender 5 Eevee Material Preview."""
+    if hasattr(mat, "use_raytrace_refraction"):
+        mat.use_raytrace_refraction = True
+    if hasattr(mat, "use_screen_refraction"):
+        mat.use_screen_refraction = True
+    if hasattr(mat, "thickness_mode"):
+        mat.thickness_mode = "SLAB"
+    if hasattr(mat, "refraction_depth"):
+        mat.refraction_depth = thickness
+    if hasattr(mat, "surface_render_method"):
+        mat.surface_render_method = "DITHERED"
+
+
+def configure_opaque_eevee(mat):
+    if hasattr(mat, "use_raytrace_refraction"):
+        mat.use_raytrace_refraction = False
+    if hasattr(mat, "surface_render_method"):
+        mat.surface_render_method = "DITHERED"
+
+
+def setup_scene_for_editing(scene):
+    """Default the .blend to an editable look, not a flat preview render setup."""
+    engines = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items]
+    if "BLENDER_EEVEE" in engines:
+        scene.render.engine = "BLENDER_EEVEE"
+    if hasattr(scene, "eevee") and hasattr(scene.eevee, "use_raytracing"):
+        scene.eevee.use_raytracing = True
+    scene.view_settings.view_transform = "AgX"
+    scene.view_settings.look = "None"
+    scene.view_settings.exposure = 0.0
+
+    world = bpy.data.worlds.new("Studio")
+    scene.world = world
+    world.use_nodes = True
+    background = world.node_tree.nodes["Background"]
+    background.inputs[0].default_value = (0.45, 0.48, 0.52, 1)
+    background.inputs[1].default_value = 1.0
+
+    # Soft light so Material Preview / Rendered show glass + navy cap without a film set.
+    light_data = bpy.data.lights.new("EditKey", "AREA")
+    light_data.energy = 25.0
+    light_data.size = 0.4
+    light = bpy.data.objects.new("EditKey", light_data)
+    link_object(light)
+    light.location = (-0.2, -0.35, 0.3)
+    aim = Vector((0.0, 0.0, 0.1)) - light.location
+    light.rotation_euler = aim.to_track_quat("-Z", "Y").to_euler()
+
+
 def assign_materials(bottle, cap, water, label, droplets, bubbles):
     plastic, plastic_bsdf, _ = new_principled("BottlePlastic")
     # Clear PET-like shell so the water line and label read through the plastic.
@@ -541,6 +600,8 @@ def assign_materials(bottle, cap, water, label, droplets, bubbles):
     set_input(plastic_bsdf, ["Alpha"], 1.0)
     set_input(plastic_bsdf, ["Coat Weight"], 0.15)
     set_input(plastic_bsdf, ["Coat Roughness"], 0.05)
+    configure_glass_eevee(plastic, WALL_THICK)
+    configure_viewport_color(plastic, (0.75, 0.88, 0.95, 0.35))
     bottle.data.materials.append(plastic)
 
     cap_mat, cap_bsdf, _ = new_principled("CapPlastic")
@@ -550,7 +611,10 @@ def assign_materials(bottle, cap, water, label, droplets, bubbles):
     set_input(cap_bsdf, ["Metallic"], 0.0)
     set_input(cap_bsdf, ["Transmission Weight", "Transmission"], 0.0)
     set_input(cap_bsdf, ["Specular IOR Level", "Specular"], 0.22)
+    configure_opaque_eevee(cap_mat)
+    configure_viewport_color(cap_mat, (*CAP_BLUE[:3], 1.0))
     cap.data.materials.append(cap_mat)
+    cap.color = (*CAP_BLUE[:3], 1.0)
 
     water_mat, water_bsdf, water_out = new_principled("Water")
     # Slight tint + absorption so the free surface / meniscus stays visible.
@@ -565,6 +629,8 @@ def assign_materials(bottle, cap, water, label, droplets, bubbles):
     absorb.inputs["Density"].default_value = 18.0
     absorb.location = (0, -260)
     water_mat.node_tree.links.new(absorb.outputs["Volume"], water_out.inputs["Volume"])
+    configure_glass_eevee(water_mat, 0.03)
+    configure_viewport_color(water_mat, (0.45, 0.7, 0.9, 0.5))
     water.data.materials.append(water_mat)
 
     drop_mat, drop_bsdf, _ = new_principled("Droplet")
@@ -572,6 +638,8 @@ def assign_materials(bottle, cap, water, label, droplets, bubbles):
     set_input(drop_bsdf, ["Roughness"], 0.04)
     set_input(drop_bsdf, ["IOR"], 1.333)
     set_input(drop_bsdf, ["Transmission Weight", "Transmission"], 1.0)
+    configure_glass_eevee(drop_mat, 0.001)
+    configure_viewport_color(drop_mat, (0.85, 0.95, 1.0, 0.4))
     droplets.data.materials.append(drop_mat)
     bubbles.data.materials.append(drop_mat)
 
@@ -587,6 +655,8 @@ def assign_materials(bottle, cap, water, label, droplets, bubbles):
     tex.image = image
     tex.location = (-360, 40)
     label_mat.node_tree.links.new(tex.outputs["Color"], label_bsdf.inputs["Base Color"])
+    configure_opaque_eevee(label_mat)
+    configure_viewport_color(label_mat, (*CREAM[:3], 1.0))
     label.data.materials.append(label_mat)
 
 
@@ -668,6 +738,7 @@ def main():
     scene.unit_settings.length_unit = "METERS"
     collection = bpy.data.collections.new("WaterBottle")
     scene.collection.children.link(collection)
+    setup_scene_for_editing(scene)
 
     draw_label(LABEL_PATH)
     bottle = build_bottle()
@@ -698,7 +769,8 @@ def main():
     print(f"  {'total':10} {total}")
 
     ROOT.mkdir(parents=True, exist_ok=True)
-    # Exclude preview helpers from the game export; save the full .blend after.
+    # Game export first (meshes only; no edit light).
+    bpy.data.objects["EditKey"].hide_render = True
     bpy.ops.export_scene.gltf(
         filepath=str(GLB_PATH),
         export_format="GLB",
@@ -712,10 +784,18 @@ def main():
         use_visible=True,
     )
     print(f"wrote {GLB_PATH}")
-    try:
-        render_preview()
-    except Exception:
-        traceback.print_exc()
+    bpy.data.objects["EditKey"].hide_render = False
+
+    # Flat preview is optional; the .blend is the source of truth.
+    if os.environ.get("WOE_RENDER_PREVIEW") == "1":
+        try:
+            render_preview()
+        except Exception:
+            traceback.print_exc()
+    elif PREVIEW_PATH.exists():
+        PREVIEW_PATH.unlink()
+        print(f"removed {PREVIEW_PATH} (set WOE_RENDER_PREVIEW=1 to regenerate)")
+
     bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_PATH))
     print(f"wrote {BLEND_PATH}")
 
