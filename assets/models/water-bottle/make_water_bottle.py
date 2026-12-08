@@ -441,8 +441,10 @@ def build_droplets():
     accepted = []
     for _ in range(520):
         z = rng.uniform(0.034, 0.178)
-        # Keep the wrap label readable; concentrate beads on shoulder and ribs.
+        # Keep the wrap and the clear neck (water line) readable.
         if LABEL_Z0 - 0.004 <= z <= LABEL_Z1 + 0.004:
+            continue
+        if z >= WATER_Z - 0.012:
             continue
         if z < 0.09 and rng.random() < 0.45:
             continue
@@ -455,7 +457,7 @@ def build_droplets():
         normal = surface_normal(z, theta)
         center = point + normal * (0.00085 + size * 0.28)
         add_blob(bm, center, normal, size, size * rng.uniform(0.45, 0.7), segments=7, rings=4)
-        if len(accepted) >= 110:
+        if len(accepted) >= 90:
             break
     obj = mesh_from_bmesh("Droplets", bm)
     return obj
@@ -595,17 +597,20 @@ def setup_scene_for_editing(scene):
 
 def assign_materials(bottle, cap, water, label, droplets, bubbles):
     plastic, plastic_bsdf, _ = new_principled("BottlePlastic")
-    # Clear PET-like shell so the water line and label read through the plastic.
-    set_input(plastic_bsdf, ["Base Color"], (0.95, 0.98, 1.0, 1))
-    set_input(plastic_bsdf, ["Roughness"], 0.035)
-    set_input(plastic_bsdf, ["IOR"], 1.53)
+    # Very clear PET: no coat tint, neutral base — water line must read through the shell.
+    set_input(plastic_bsdf, ["Base Color"], (1.0, 1.0, 1.0, 1))
+    set_input(plastic_bsdf, ["Roughness"], 0.02)
+    set_input(plastic_bsdf, ["IOR"], 1.5)
     set_input(plastic_bsdf, ["Transmission Weight", "Transmission"], 1.0)
-    set_input(plastic_bsdf, ["Specular IOR Level", "Specular"], 0.55)
+    set_input(plastic_bsdf, ["Specular IOR Level", "Specular"], 0.35)
     set_input(plastic_bsdf, ["Alpha"], 1.0)
-    set_input(plastic_bsdf, ["Coat Weight"], 0.15)
-    set_input(plastic_bsdf, ["Coat Roughness"], 0.05)
+    set_input(plastic_bsdf, ["Coat Weight"], 0.0)
+    set_input(plastic_bsdf, ["Metallic"], 0.0)
+    if plastic_bsdf.inputs.get("Thin Wall") is not None:
+        # Shell already has real thickness from Solidify; keep Thin Wall off.
+        plastic_bsdf.inputs["Thin Wall"].default_value = False
     configure_glass_eevee(plastic, WALL_THICK)
-    configure_viewport_color(plastic, (0.75, 0.88, 0.95, 0.35))
+    configure_viewport_color(plastic, (0.85, 0.92, 0.98, 0.2))
     bottle.data.materials.append(plastic)
 
     cap_mat, cap_bsdf, _ = new_principled("CapPlastic")
