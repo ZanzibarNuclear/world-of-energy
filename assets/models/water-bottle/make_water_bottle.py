@@ -41,15 +41,16 @@ CAP_TOP = 0.1980
 LIP_Z = 0.1835
 LABEL_Z0 = 0.090
 LABEL_Z1 = 0.146
-# Free surface at the neck/shoulder — full, but not to the tippy-top under the cap.
+# Front of the wrap arcs upward (reference has a peaked top edge over the mountains).
+LABEL_ARC = 0.010
+# Free surface at the shoulder/neck — air gap below the cap.
 WATER_Z = 0.158
 WALL_THICK = 0.0007
 SEGMENTS = 80  # divisible by 5 so the petaloid base repeats evenly
 
 NAVY = (16 / 255, 52 / 255, 110 / 255, 1)
-# Match the reference photo: opaque navy-blue screw cap, separate Cap mesh.
-# Keep this darker than a washed studio highlight or the preview reads as white.
-CAP_BLUE = (12 / 255, 48 / 255, 120 / 255, 1)
+# Deep royal navy like the reference cap (Material Preview lights wash lighter blues).
+CAP_BLUE = (6 / 255, 28 / 255, 95 / 255, 1)
 CREAM = (0.96, 0.94, 0.90, 1)
 # Keep the wrap outside the solidified bottle wall (outer ~BODY_R after solidify).
 LABEL_RADIUS = BODY_R + 0.0018
@@ -389,17 +390,28 @@ def build_water():
     return obj
 
 
+def label_top_z(theta):
+    """Peak the top edge at the front (-Y), matching the reference arc."""
+    # theta = -pi/2 on the front; cos(theta + pi/2) = 1 there.
+    front = 0.5 + 0.5 * math.cos(theta + math.pi / 2)
+    return LABEL_Z1 + LABEL_ARC * (front ** 1.35)
+
+
 def build_label():
     segments = SEGMENTS
     bm = bmesh.new()
     radii = LABEL_RADIUS
-    zs = [LABEL_Z0 + (LABEL_Z1 - LABEL_Z0) * i / 4 for i in range(5)]
     # Start the seam at the back (+Y) so the label center lands on the front (-Y).
     rings = []
-    for z in zs:
+    steps = 6
+    for s in range(steps + 1):
+        t = s / steps
         verts = []
         for i in range(segments):
             theta = math.pi / 2 - math.tau * i / segments
+            z0 = LABEL_Z0
+            z1 = label_top_z(theta)
+            z = z0 + (z1 - z0) * t
             verts.append(bm.verts.new((radii * math.cos(theta), radii * math.sin(theta), z)))
         if rings:
             add_quads(bm, rings[-1], verts)
@@ -419,8 +431,10 @@ def build_label():
             # Walk +tau with the mesh winding so the texture is not mirrored.
             u = (theta - math.pi / 2) / math.tau
             u = u % 1.0
-            v = (vert.co.z - LABEL_Z0) / (LABEL_Z1 - LABEL_Z0)
-            uv_layer.data[loop_index].uv = (u, v)
+            z0 = LABEL_Z0
+            z1 = label_top_z(theta)
+            v = 0.0 if z1 <= z0 else (vert.co.z - z0) / (z1 - z0)
+            uv_layer.data[loop_index].uv = (u, max(0.0, min(1.0, v)))
     # Split the seam so the last column does not interpolate across the texture.
     bm = bmesh.new()
     bm.from_mesh(mesh)
@@ -606,11 +620,12 @@ def setup_viewport_to_show_textures():
                 if space.type != "VIEW_3D":
                     continue
                 space.shading.type = "MATERIAL"
+                # Scene lights on; keep Material Preview's HDRI (the "other land"
+                # refraction through the glass). Scene world alone is flat gray.
                 if hasattr(space.shading, "use_scene_lights"):
                     space.shading.use_scene_lights = True
                 if hasattr(space.shading, "use_scene_world"):
-                    space.shading.use_scene_world = True
-                # If someone switches back to Solid, still show the label bitmap.
+                    space.shading.use_scene_world = False
                 if hasattr(space.shading, "color_type"):
                     space.shading.color_type = "TEXTURE"
 
@@ -635,11 +650,12 @@ def assign_materials(bottle, cap, water, label, droplets, bubbles):
 
     cap_mat, cap_bsdf, _ = new_principled("CapPlastic")
     set_input(cap_bsdf, ["Base Color"], CAP_BLUE)
-    set_input(cap_bsdf, ["Roughness"], 0.55)
+    set_input(cap_bsdf, ["Roughness"], 0.72)
     set_input(cap_bsdf, ["IOR"], 1.45)
     set_input(cap_bsdf, ["Metallic"], 0.0)
     set_input(cap_bsdf, ["Transmission Weight", "Transmission"], 0.0)
-    set_input(cap_bsdf, ["Specular IOR Level", "Specular"], 0.22)
+    set_input(cap_bsdf, ["Specular IOR Level", "Specular"], 0.12)
+    set_input(cap_bsdf, ["Coat Weight"], 0.0)
     configure_opaque_eevee(cap_mat)
     configure_viewport_color(cap_mat, (*CAP_BLUE[:3], 1.0))
     cap.data.materials.append(cap_mat)
