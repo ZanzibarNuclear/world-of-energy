@@ -40,21 +40,22 @@ CAP_BOTTOM = 0.1800
 CAP_TOP = 0.1980
 LIP_Z = 0.1835
 # Keep the wrap on the smooth mid-body (ribs end ~0.086, shoulder taper ~0.150).
-LABEL_Z0 = 0.094
-LABEL_Z1 = 0.136
+# Height span matches the photo label band (navy stripe to navy stripe).
+LABEL_Z0 = 0.092
+LABEL_Z1 = 0.138
 # Front of the wrap arcs upward (reference peaked top over the mountains).
-LABEL_ARC = 0.019
+LABEL_ARC = 0.017
 # Free surface high in the neck — small air gap under the cap (reference).
 WATER_Z = 0.168
-WALL_THICK = 0.0007
+WALL_THICK = 0.00065
 SEGMENTS = 80  # divisible by 5 so the petaloid base repeats evenly
 
 NAVY = (16 / 255, 52 / 255, 110 / 255, 1)
 # Near-black navy (low blue channel): area lights otherwise wash the cap cyan.
-CAP_BLUE = (2 / 255, 8 / 255, 22 / 255, 1)
+CAP_BLUE = (1 / 255, 4 / 255, 14 / 255, 1)
 CREAM = (0.96, 0.94, 0.90, 1)
 # Keep the wrap outside the solidified bottle wall (outer ~BODY_R after solidify).
-LABEL_RADIUS = BODY_R + 0.0018
+LABEL_RADIUS = BODY_R + 0.0016
 
 
 def set_input(node, names, value):
@@ -456,24 +457,24 @@ def build_droplets():
     rng = random.Random(11)
     bm = bmesh.new()
     accepted = []
-    for _ in range(2200):
+    for _ in range(3200):
         z = rng.uniform(0.028, 0.178)
-        # Reference has dense condensation over the label too; thin only enough to keep type readable.
+        # Photo label already carries condensation; keep mesh droplets sparse over type.
         on_label = LABEL_Z0 - 0.002 <= z <= label_top_z(0.0) + 0.002
-        if on_label and rng.random() < 0.38:
+        if on_label and rng.random() < 0.7:
             continue
         theta = rng.uniform(0, math.tau)
-        size = rng.uniform(0.00022, 0.00105)
+        size = rng.uniform(0.0002, 0.0011)
         # Sit on bottle wall, or slightly outside the label wrap when over the band.
         radius = LABEL_RADIUS + 0.00035 if on_label else wall_radius(z)
         point = Vector((radius * math.cos(theta), radius * math.sin(theta), z))
-        if any((point - other).length < 0.00185 for other in accepted):
+        if any((point - other).length < 0.00155 for other in accepted):
             continue
         accepted.append(point)
         normal = surface_normal(min(z, LIP_Z - 0.001), theta)
         center = point + normal * (0.00055 + size * 0.28)
         add_blob(bm, center, normal, size, size * rng.uniform(0.35, 0.65), segments=7, rings=4)
-        if len(accepted) >= 420:
+        if len(accepted) >= 560:
             break
     obj = mesh_from_bmesh("Droplets", bm)
     return obj
@@ -640,29 +641,29 @@ def setup_viewport_to_show_textures():
 
 def assign_materials(bottle, cap, water, label, droplets, bubbles):
     plastic, plastic_bsdf, _ = new_principled("BottlePlastic")
-    # Clear PET with a cool blue tint (reference water-bottle plastic).
-    set_input(plastic_bsdf, ["Base Color"], (0.55, 0.82, 0.98, 1))
-    set_input(plastic_bsdf, ["Roughness"], 0.02)
-    set_input(plastic_bsdf, ["IOR"], 1.5)
+    # Clear PET with a very light cool tint (reference: nearly colorless body).
+    set_input(plastic_bsdf, ["Base Color"], (0.78, 0.92, 0.98, 1))
+    set_input(plastic_bsdf, ["Roughness"], 0.018)
+    set_input(plastic_bsdf, ["IOR"], 1.52)
     set_input(plastic_bsdf, ["Transmission Weight", "Transmission"], 1.0)
-    set_input(plastic_bsdf, ["Specular IOR Level", "Specular"], 0.45)
+    set_input(plastic_bsdf, ["Specular IOR Level", "Specular"], 0.5)
     set_input(plastic_bsdf, ["Alpha"], 1.0)
-    set_input(plastic_bsdf, ["Coat Weight"], 0.15)
-    set_input(plastic_bsdf, ["Coat Roughness"], 0.05)
+    set_input(plastic_bsdf, ["Coat Weight"], 0.22)
+    set_input(plastic_bsdf, ["Coat Roughness"], 0.04)
     set_input(plastic_bsdf, ["Metallic"], 0.0)
     if plastic_bsdf.inputs.get("Thin Wall") is not None:
         plastic_bsdf.inputs["Thin Wall"].default_value = False
     configure_glass_eevee(plastic, WALL_THICK)
-    configure_viewport_color(plastic, (0.55, 0.8, 0.96, 0.28))
+    configure_viewport_color(plastic, (0.7, 0.88, 0.96, 0.22))
     bottle.data.materials.append(plastic)
 
     cap_mat, cap_bsdf, _ = new_principled("CapPlastic")
     set_input(cap_bsdf, ["Base Color"], CAP_BLUE)
-    set_input(cap_bsdf, ["Roughness"], 0.88)
+    set_input(cap_bsdf, ["Roughness"], 0.92)
     set_input(cap_bsdf, ["IOR"], 1.45)
     set_input(cap_bsdf, ["Metallic"], 0.0)
     set_input(cap_bsdf, ["Transmission Weight", "Transmission"], 0.0)
-    set_input(cap_bsdf, ["Specular IOR Level", "Specular"], 0.04)
+    set_input(cap_bsdf, ["Specular IOR Level", "Specular"], 0.02)
     set_input(cap_bsdf, ["Coat Weight"], 0.0)
     configure_opaque_eevee(cap_mat)
     configure_viewport_color(cap_mat, (*CAP_BLUE[:3], 1.0))
@@ -670,20 +671,20 @@ def assign_materials(bottle, cap, water, label, droplets, bubbles):
     cap.color = (*CAP_BLUE[:3], 1.0)
 
     water_mat, water_bsdf, water_out = new_principled("Water")
-    # Clear water with enough absorption that the free surface under the cap reads.
-    set_input(water_bsdf, ["Base Color"], (0.78, 0.9, 0.96, 1))
-    set_input(water_bsdf, ["Roughness"], 0.008)
+    # Clear water; light absorption so the neck free surface still reads.
+    set_input(water_bsdf, ["Base Color"], (0.88, 0.95, 0.98, 1))
+    set_input(water_bsdf, ["Roughness"], 0.006)
     set_input(water_bsdf, ["IOR"], 1.333)
     set_input(water_bsdf, ["Transmission Weight", "Transmission"], 1.0)
-    set_input(water_bsdf, ["Specular IOR Level", "Specular"], 0.75)
+    set_input(water_bsdf, ["Specular IOR Level", "Specular"], 0.8)
     set_input(water_bsdf, ["Alpha"], 1.0)
     absorb = water_mat.node_tree.nodes.new("ShaderNodeVolumeAbsorption")
-    absorb.inputs["Color"].default_value = (0.4, 0.68, 0.9, 1)
-    absorb.inputs["Density"].default_value = 22.0
+    absorb.inputs["Color"].default_value = (0.55, 0.78, 0.92, 1)
+    absorb.inputs["Density"].default_value = 14.0
     absorb.location = (0, -260)
     water_mat.node_tree.links.new(absorb.outputs["Volume"], water_out.inputs["Volume"])
     configure_glass_eevee(water_mat, 0.03)
-    configure_viewport_color(water_mat, (0.45, 0.7, 0.9, 0.5))
+    configure_viewport_color(water_mat, (0.55, 0.78, 0.92, 0.4))
     water.data.materials.append(water_mat)
 
     drop_mat, drop_bsdf, _ = new_principled("Droplet")
@@ -698,10 +699,13 @@ def assign_materials(bottle, cap, water, label, droplets, bubbles):
 
     label_mat, label_bsdf, _ = new_principled("Label")
     set_input(label_bsdf, ["Base Color"], CREAM)
-    set_input(label_bsdf, ["Roughness"], 0.55)
-    set_input(label_bsdf, ["Specular IOR Level", "Specular"], 0.15)
+    # Semi-gloss wrap like the photo label film (photo already carries condensation).
+    set_input(label_bsdf, ["Roughness"], 0.42)
+    set_input(label_bsdf, ["Specular IOR Level", "Specular"], 0.22)
     set_input(label_bsdf, ["Transmission Weight", "Transmission"], 0.0)
     set_input(label_bsdf, ["Alpha"], 1.0)
+    set_input(label_bsdf, ["Coat Weight"], 0.12)
+    set_input(label_bsdf, ["Coat Roughness"], 0.18)
     # Reload from disk every build so the packed image cannot go stale/cream-only.
     if "label.png" in bpy.data.images:
         bpy.data.images.remove(bpy.data.images["label.png"])

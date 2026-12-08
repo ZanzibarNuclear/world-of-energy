@@ -1,19 +1,21 @@
 # Water bottle → reference match
 
-**Goal:** Make `assets/models/water-bottle/` look nearly identical to `reference.png` in 3D (Material Preview / Rendered).
+**Goal:** Make `assets/models/water-bottle/` look nearly identical to the studio photo in 3D (Material Preview / Rendered).
 
-**Branch:** `cursor/water-bottle-fix-04af`  
+**Ground truth:** `assets/reference-artifacts/items/bubbling-spring-water.png` (local `reference.png` is synced from it).
+
+**Branch:** `game-assets`  
 **Regen:**
 ```bash
 python3 assets/models/water-bottle/make_label.py
-blender --background --python assets/models/water-bottle/make_water_bottle.py
+WOE_RENDER_PREVIEW=1 blender --background --python assets/models/water-bottle/make_water_bottle.py
 ```
-**Verify:** reopen `.blend`, Material Preview, front (−Y) vs `reference.png`.
+**Verify:** reopen `.blend`, Material Preview, front (−Y) vs the artifact photo.
 
 ## Instructions (this or a fresh chat)
 
-1. Work only under `assets/models/water-bottle/`.
-2. `reference.png` is ground truth; do not chase look by editing a flat preview PNG.
+1. Work under `assets/models/water-bottle/` (label art from `reference-artifacts`).
+2. Prefer photo-as-UV for the wrap; do not chase look by editing a flat preview PNG.
 3. Edit `make_water_bottle.py` / `make_label.py`, rebuild `.blend` + `.glb`, check each item.
 4. Use a **dark studio** world (product-shot look), not outdoor HDRI fill.
 5. Cap = **deep navy** under Material Preview (dark base + high roughness + visible knurl).
