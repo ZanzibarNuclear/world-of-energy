@@ -28,11 +28,16 @@ SILVER = (168, 176, 186)
 def sample_cream(panel: Image.Image) -> tuple[int, int, int]:
     """Average a quiet corner of the photo panel for the wrap fill."""
     w, h = panel.size
-    patch = panel.crop((int(w * 0.06), int(h * 0.06), int(w * 0.16), int(h * 0.18)))
-    pixels = list(patch.get_flattened_data())
-    # RGB triplets flattened: R0,G0,B0,R1,...
-    n = max(1, len(pixels) // 3)
-    return tuple(sum(pixels[i::3]) // n for i in range(3))
+    patch = panel.crop((int(w * 0.06), int(h * 0.06), int(w * 0.16), int(h * 0.18))).convert("RGB")
+    total = [0, 0, 0]
+    count = 0
+    for r, g, b in patch.getdata():
+        total[0] += r
+        total[1] += g
+        total[2] += b
+        count += 1
+    count = max(1, count)
+    return total[0] // count, total[1] // count, total[2] // count
 
 
 def extract_front_panel(reference: Path) -> Image.Image:
