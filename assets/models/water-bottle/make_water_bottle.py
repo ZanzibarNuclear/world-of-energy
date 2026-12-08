@@ -9,8 +9,9 @@ Regenerate (writes .blend + .glb; optional flat preview only if asked):
     blender --background --python assets/models/water-bottle/make_water_bottle.py
     WOE_RENDER_PREVIEW=1 blender --background --python assets/models/water-bottle/make_water_bottle.py
 
-In Blender: use Material Preview or Rendered shading. Solid mode ignores glass
-and shows a gray stand-in unless you switch the viewport color to Material/Object.
+In Blender the file opens in Material Preview so the label texture is visible.
+Solid + “Material” color only shows flat stand-in colors (no image textures).
+Press Z → Material Preview or Rendered if the label ever looks like a blank band.
 """
 
 import math
@@ -595,6 +596,25 @@ def setup_scene_for_editing(scene):
     light.rotation_euler = aim.to_track_quat("-Z", "Y").to_euler()
 
 
+def setup_viewport_to_show_textures():
+    """Solid+Material color hides image textures (blank label band). Prefer Material Preview."""
+    for screen in bpy.data.screens:
+        for area in screen.areas:
+            if area.type != "VIEW_3D":
+                continue
+            for space in area.spaces:
+                if space.type != "VIEW_3D":
+                    continue
+                space.shading.type = "MATERIAL"
+                if hasattr(space.shading, "use_scene_lights"):
+                    space.shading.use_scene_lights = True
+                if hasattr(space.shading, "use_scene_world"):
+                    space.shading.use_scene_world = True
+                # If someone switches back to Solid, still show the label bitmap.
+                if hasattr(space.shading, "color_type"):
+                    space.shading.color_type = "TEXTURE"
+
+
 def assign_materials(bottle, cap, water, label, droplets, bubbles):
     plastic, plastic_bsdf, _ = new_principled("BottlePlastic")
     # Very clear PET: no coat tint, neutral base — water line must read through the shell.
@@ -813,6 +833,7 @@ def main():
         PREVIEW_PATH.unlink()
         print(f"removed {PREVIEW_PATH} (set WOE_RENDER_PREVIEW=1 to regenerate)")
 
+    setup_viewport_to_show_textures()
     bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_PATH))
     print(f"wrote {BLEND_PATH}")
 
