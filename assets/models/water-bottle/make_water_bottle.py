@@ -41,8 +41,11 @@ WALL_THICK = 0.0007
 SEGMENTS = 80  # divisible by 5 so the petaloid base repeats evenly
 
 NAVY = (16 / 255, 52 / 255, 110 / 255, 1)
+# Match the reference photo: opaque blue screw cap, separate Cap mesh.
 CAP_BLUE = (30 / 255, 90 / 255, 168 / 255, 1)
 CREAM = (0.96, 0.94, 0.90, 1)
+# Keep the wrap outside the solidified bottle wall (outer ~BODY_R after solidify).
+LABEL_RADIUS = BODY_R + 0.0018
 
 
 def set_input(node, names, value):
@@ -379,7 +382,7 @@ def build_water():
 def build_label():
     segments = SEGMENTS
     bm = bmesh.new()
-    radii = BODY_R + 0.00055
+    radii = LABEL_RADIUS
     zs = [LABEL_Z0 + (LABEL_Z1 - LABEL_Z0) * i / 4 for i in range(5)]
     # Start the seam at the back (+Y) so the label center lands on the front (-Y).
     rings = []
@@ -403,7 +406,8 @@ def build_label():
             vert = mesh.vertices[loop.vertex_index]
             theta = math.atan2(vert.co.y, vert.co.x)
             # theta = pi/2 at the back seam. Map that seam to u = 0 and u = 1.
-            u = (math.pi / 2 - theta) / math.tau
+            # Walk +tau with the mesh winding so the texture is not mirrored.
+            u = (theta - math.pi / 2) / math.tau
             u = u % 1.0
             v = (vert.co.z - LABEL_Z0) / (LABEL_Z1 - LABEL_Z0)
             uv_layer.data[loop_index].uv = (u, v)
@@ -426,9 +430,11 @@ def build_droplets():
     rng = random.Random(11)
     bm = bmesh.new()
     accepted = []
-    for _ in range(420):
+    for _ in range(520):
         z = rng.uniform(0.034, 0.178)
-        # More beads on the shoulder and upper body, where the reference is busiest.
+        # Keep the wrap label readable; concentrate beads on shoulder and ribs.
+        if LABEL_Z0 - 0.004 <= z <= LABEL_Z1 + 0.004:
+            continue
         if z < 0.09 and rng.random() < 0.45:
             continue
         theta = rng.uniform(0, math.tau)
@@ -506,59 +512,63 @@ def apply_modifiers(obj):
 
 
 def system_python():
-    # Pillow is installed for the mise Python, not Blender's interpreter.
+    # Pillow is installed for the host Python, not Blender's interpreter.
     candidates = [
         os.environ.get("WOE_PYTHON", ""),
         "/home/dave/.local/share/mise/installs/python/latest/bin/python3",
+        str(Path.home() / "miniforge/bin/python3"),
         shutil.which("python3") or "",
     ]
     for candidate in candidates:
-        if candidate and Path(candidate).exists() and "blender" not in candidate:
+        if candidate and Path(candidate).exists() and "blender" not in candidate.lower():
             return candidate
     raise RuntimeError("Could not find a system Python for the label texture.")
 
 
 def draw_label(path):
-    subprocess.check_call(
-        [system_python(), str(ROOT / "make_label.py"), str(path)],
-        env={**os.environ, "PYTHONPATH": "/tmp/woe-tools"},
-    )
+    subprocess.check_call([system_python(), str(ROOT / "make_label.py"), str(path)])
 
 
 def assign_materials(bottle, cap, water, label, droplets, bubbles):
     plastic, plastic_bsdf, _ = new_principled("BottlePlastic")
-    set_input(plastic_bsdf, ["Base Color"], (0.86, 0.94, 0.98, 1))
-    set_input(plastic_bsdf, ["Roughness"], 0.07)
-    set_input(plastic_bsdf, ["IOR"], 1.5)
+    # Clear PET-like shell so the water line and label read through the plastic.
+    set_input(plastic_bsdf, ["Base Color"], (0.95, 0.98, 1.0, 1))
+    set_input(plastic_bsdf, ["Roughness"], 0.035)
+    set_input(plastic_bsdf, ["IOR"], 1.53)
     set_input(plastic_bsdf, ["Transmission Weight", "Transmission"], 1.0)
-    set_input(plastic_bsdf, ["Specular IOR Level", "Specular"], 0.5)
+    set_input(plastic_bsdf, ["Specular IOR Level", "Specular"], 0.55)
     set_input(plastic_bsdf, ["Alpha"], 1.0)
+    set_input(plastic_bsdf, ["Coat Weight"], 0.15)
+    set_input(plastic_bsdf, ["Coat Roughness"], 0.05)
     bottle.data.materials.append(plastic)
 
     cap_mat, cap_bsdf, _ = new_principled("CapPlastic")
     set_input(cap_bsdf, ["Base Color"], CAP_BLUE)
-    set_input(cap_bsdf, ["Roughness"], 0.38)
+    set_input(cap_bsdf, ["Roughness"], 0.42)
     set_input(cap_bsdf, ["IOR"], 1.45)
-    set_input(cap_bsdf, ["Specular IOR Level", "Specular"], 0.4)
+    set_input(cap_bsdf, ["Metallic"], 0.0)
+    set_input(cap_bsdf, ["Transmission Weight", "Transmission"], 0.0)
+    set_input(cap_bsdf, ["Specular IOR Level", "Specular"], 0.35)
     cap.data.materials.append(cap_mat)
 
     water_mat, water_bsdf, water_out = new_principled("Water")
-    set_input(water_bsdf, ["Base Color"], (0.62, 0.84, 0.96, 1))
-    set_input(water_bsdf, ["Roughness"], 0.02)
+    # Slight tint + absorption so the free surface / meniscus stays visible.
+    set_input(water_bsdf, ["Base Color"], (0.72, 0.88, 0.96, 1))
+    set_input(water_bsdf, ["Roughness"], 0.01)
     set_input(water_bsdf, ["IOR"], 1.333)
     set_input(water_bsdf, ["Transmission Weight", "Transmission"], 1.0)
-    set_input(water_bsdf, ["Specular IOR Level", "Specular"], 0.5)
+    set_input(water_bsdf, ["Specular IOR Level", "Specular"], 0.65)
     set_input(water_bsdf, ["Alpha"], 1.0)
     absorb = water_mat.node_tree.nodes.new("ShaderNodeVolumeAbsorption")
-    absorb.inputs["Color"].default_value = (0.55, 0.78, 0.95, 1)
-    absorb.inputs["Density"].default_value = 12.0
+    absorb.inputs["Color"].default_value = (0.45, 0.72, 0.92, 1)
+    absorb.inputs["Density"].default_value = 18.0
     absorb.location = (0, -260)
     water_mat.node_tree.links.new(absorb.outputs["Volume"], water_out.inputs["Volume"])
     water.data.materials.append(water_mat)
 
     drop_mat, drop_bsdf, _ = new_principled("Droplet")
-    set_input(drop_bsdf, ["Base Color"], (0.9, 0.96, 1.0, 1))
-    set_input(drop_bsdf, ["Roughness"], 0.05)
+    set_input(drop_bsdf, ["Base Color"], (0.92, 0.97, 1.0, 1))
+    set_input(drop_bsdf, ["Roughness"], 0.04)
     set_input(drop_bsdf, ["IOR"], 1.333)
     set_input(drop_bsdf, ["Transmission Weight", "Transmission"], 1.0)
     droplets.data.materials.append(drop_mat)
@@ -566,8 +576,10 @@ def assign_materials(bottle, cap, water, label, droplets, bubbles):
 
     label_mat, label_bsdf, _ = new_principled("Label")
     set_input(label_bsdf, ["Base Color"], CREAM)
-    set_input(label_bsdf, ["Roughness"], 0.55)
-    set_input(label_bsdf, ["Specular IOR Level", "Specular"], 0.3)
+    set_input(label_bsdf, ["Roughness"], 0.62)
+    set_input(label_bsdf, ["Specular IOR Level", "Specular"], 0.2)
+    set_input(label_bsdf, ["Transmission Weight", "Transmission"], 0.0)
+    set_input(label_bsdf, ["Alpha"], 1.0)
     image = bpy.data.images.load(str(LABEL_PATH))
     image.pack()
     tex = label_mat.node_tree.nodes.new("ShaderNodeTexImage")
@@ -590,10 +602,11 @@ def render_preview():
     engines = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items]
     scene.render.engine = "CYCLES" if "CYCLES" in engines else engines[0]
     scene.cycles.device = "CPU"
-    scene.cycles.samples = 24
+    scene.cycles.samples = 64
     scene.cycles.use_denoising = True
-    scene.cycles.transmission_bounces = 6
-    scene.cycles.transparent_max_bounces = 8
+    scene.cycles.transmission_bounces = 12
+    scene.cycles.transparent_max_bounces = 12
+    scene.cycles.glossy_bounces = 6
     scene.render.resolution_x = 720
     scene.render.resolution_y = 960
     scene.render.resolution_percentage = 100
@@ -604,8 +617,9 @@ def render_preview():
     scene.world = world
     world.use_nodes = True
     background = world.node_tree.nodes["Background"]
-    background.inputs[0].default_value = (0.73, 0.77, 0.80, 1)
-    background.inputs[1].default_value = 0.55
+    # Light studio so transmission reads as clear plastic instead of a black mirror.
+    background.inputs[0].default_value = (0.62, 0.66, 0.70, 1)
+    background.inputs[1].default_value = 0.7
 
     cam_data = bpy.data.cameras.new("Preview")
     cam_data.type = "ORTHO"
@@ -628,9 +642,11 @@ def render_preview():
         aim = Vector((0.0, 0.0, 0.1)) - Vector(location)
         light.rotation_euler = aim.to_track_quat("-Z", "Y").to_euler()
 
-    area("Key", (-0.16, -0.28, 0.24), 18, 0.22, (1, 1, 1))
-    area("Fill", (0.22, -0.22, 0.08), 7, 0.28, (0.85, 0.92, 1))
-    area("Rim", (0.05, 0.26, 0.16), 14, 0.18, (1, 1, 1))
+    area("Key", (-0.16, -0.28, 0.24), 22, 0.22, (1, 1, 1))
+    area("Fill", (0.22, -0.22, 0.08), 12, 0.30, (0.85, 0.92, 1))
+    area("Rim", (0.05, 0.26, 0.16), 18, 0.18, (1, 1, 1))
+    # Backlight so the water volume and meniscus show through the shell.
+    area("Back", (0.0, 0.35, 0.12), 24, 0.25, (0.9, 0.95, 1.0))
 
     scene.render.image_settings.file_format = "PNG"
     bpy.ops.render.render(write_still=True)
@@ -648,6 +664,7 @@ def main():
 
     draw_label(LABEL_PATH)
     bottle = build_bottle()
+    # Cap stays a separate mesh so it can unscrew / be moved independently of Bottle.
     cap = build_cap()
     water = build_water()
     label = build_label()
@@ -661,6 +678,7 @@ def main():
     root.empty_display_size = 0.03
     root["units"] = "meters"
     root["label_faces"] = "-Y in Blender, forward in Godot"
+    root["cap"] = "separate Cap mesh; blue opaque plastic"
     for obj in (bottle, cap, water, label, droplets, bubbles):
         obj.parent = root
 
@@ -673,7 +691,7 @@ def main():
     print(f"  {'total':10} {total}")
 
     ROOT.mkdir(parents=True, exist_ok=True)
-    bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_PATH))
+    # Exclude preview helpers from the game export; save the full .blend after.
     bpy.ops.export_scene.gltf(
         filepath=str(GLB_PATH),
         export_format="GLB",
@@ -684,13 +702,15 @@ def main():
         export_lights=False,
         export_texcoords=True,
         export_normals=True,
+        use_visible=True,
     )
-    print(f"wrote {BLEND_PATH}")
     print(f"wrote {GLB_PATH}")
     try:
         render_preview()
     except Exception:
         traceback.print_exc()
+    bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_PATH))
+    print(f"wrote {BLEND_PATH}")
 
 
 if __name__ == "__main__":

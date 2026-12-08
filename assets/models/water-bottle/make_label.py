@@ -9,11 +9,28 @@ import math
 import sys
 from pathlib import Path
 
-sys.path.insert(0, "/tmp/woe-tools")
 from PIL import Image, ImageDraw, ImageFont
 
 WIDTH, HEIGHT = 4096, 1168
-FONT = "/usr/share/fonts/noto/NotoSerif-Bold.ttf"
+
+FONT_CANDIDATES = [
+    "/usr/share/fonts/noto/NotoSerif-Bold.ttf",
+    "/System/Library/Fonts/Supplemental/Times New Roman Bold.ttf",
+    "/System/Library/Fonts/Supplemental/Times New Roman.ttf",
+    "/System/Library/Fonts/Supplemental/Georgia Bold.ttf",
+    "/System/Library/Fonts/Supplemental/Georgia.ttf",
+    "/Library/Fonts/Arial Unicode.ttf",
+]
+
+
+def pick_font():
+    for path in FONT_CANDIDATES:
+        if Path(path).exists():
+            return path
+    raise FileNotFoundError("No serif font found for the label texture.")
+
+
+FONT = pick_font()
 
 CREAM = (244, 238, 228)
 NAVY = (16, 48, 102)
