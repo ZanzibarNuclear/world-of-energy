@@ -1,11 +1,14 @@
-"""Paint the Tastee Tack nut butter sandwich pouch.
+"""Build Tastee Tack pouch textures from the photo reference.
 
-Front matches the meal label: red Tastee Tack shield, serif title,
-COMPLETE LUNCH rule, and two side cards (Fruit Preserves / Veggie Stick).
-Back is a nutrition panel for about one third of an average day.
+Front color is the reference pouch remapped into the mesh UV rectangle
+(2048 x 2480) so label pixels land on the foil face. Metal / roughness /
+normals are derived from that photo plus seal ridges. The back keeps a
+simple nutrition panel over foil sampled from the photo (no back photo).
 
-Pixel aspect matches the pouch face in make_pouch.py (2048 x 2480).
+Prefers assets/reference-artifacts/items/{artifact}; falls back to local reference.png.
 """
+
+from __future__ import annotations
 
 import math
 from pathlib import Path
@@ -15,10 +18,12 @@ from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parent
 TEX = ROOT / "textures"
+ARTIFACTS = ROOT.parents[1] / "reference-artifacts" / "items" / "tastee-tack-nut-butter-sandwich.png"
+LOCAL_REF = ROOT / "reference.png"
+REFERENCE = ARTIFACTS if ARTIFACTS.exists() else LOCAL_REF
 FONT_DIR = ROOT / "fonts"
 
 TW, TH = 2048, 2480
-
 MESH_W = 0.150
 MESH_RAD = 0.016
 MESH_SEAL = 0.012
@@ -28,21 +33,39 @@ SERIF = Path("/usr/share/fonts/truetype/noto/NotoSerifDisplay-Bold.ttf")
 SANS = Path("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf")
 SANS_BOLD = Path("/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf")
 
-FOIL = np.array([206, 164, 96], np.float32)
-IVORY = (246, 232, 204, 255)
-IVORY_RGB = (246, 232, 204)
-CREAM = (236, 224, 198, 255)
+MEAL_NAME = "Nut Butter Sandwich"
+SERVING = "1 pouch (290 g)"
+CALORIES = "660"
+NET_WT = "Net wt 290 g"
+CONTAINS = "Contains wheat, peanuts."
+INGREDIENTS = (
+    "Wheat bread, peanut butter (roasted peanuts, salt), fruit preserves "
+    "(berries, sugar, pectin, citric acid), carrot stick, vitamin blend "
+    "(vitamin A palmitate, ascorbic acid, vitamin D3, vitamin E acetate, "
+    "pyridoxine, calcium carbonate, ferric phosphate, potassium chloride)."
+)
+NUTRI_ROWS = [
+    ("bold", "Total Fat 28g", "36%", 0),
+    ("body", "Saturated Fat 5g", "25%", 28),
+    ("body", "Trans Fat 0g", "", 28),
+    ("bold", "Cholesterol 0mg", "0%", 0),
+    ("bold", "Sodium 520mg", "23%", 0),
+    ("bold", "Total Carbohydrate 82g", "30%", 0),
+    ("body", "Dietary Fiber 10g", "36%", 28),
+    ("body", "Total Sugars 22g", "", 28),
+    ("body", "Includes 8g Added Sugars", "16%", 56),
+    ("bold", "Protein 18g", "36%", 0),
+]
+
 RED = (154, 40, 36, 255)
 RED_DEEP = (112, 26, 24, 255)
 TITLE = (132, 30, 26, 255)
 TEAL = (46, 102, 100, 255)
-TEAL_HI = (82, 142, 136, 255)
-TEAL_DK = (26, 68, 70, 255)
 GOLD = (196, 150, 78, 255)
 GOLD_DIM = (154, 112, 58, 255)
+CREAM = (236, 224, 198, 255)
 BLACK = (16, 16, 16, 255)
-CARD_RED = (148, 42, 38, 255)
-CARD_GREEN = (42, 110, 72, 255)
+IVORY = (246, 232, 204, 255)
 
 
 def font(path, size):
@@ -61,7 +84,16 @@ def fit_font(path, text, max_w, start):
     return font(path, max(size, 18))
 
 
-def star_points(cx, cy, r_out, r_in, n=8, rot=-math.pi / 2):
+def center_text(draw, cx, top, text, face, fill, stroke=0, stroke_fill=None):
+    bbox = draw.textbbox((0, 0), text, font=face, stroke_width=stroke)
+    width = bbox[2] - bbox[0]
+    x = cx - width / 2 - bbox[0]
+    y = top - bbox[1]
+    draw.text((x, y), text, font=face, fill=fill, stroke_width=stroke, stroke_fill=stroke_fill)
+    return bbox[3] - bbox[1]
+
+
+def star_points(cx, cy, r_out, r_in, n=4, rot=-math.pi / 2):
     pts = []
     for i in range(n * 2):
         ang = rot + i * math.pi / n
@@ -85,44 +117,7 @@ def rounded_sdf(width, height, radius):
     py = np.abs(ys - cy) - ((height / 2) - radius)
     outside = np.hypot(np.maximum(px, 0), np.maximum(py, 0))
     inside = np.minimum(np.maximum(px, py), 0.0)
-    sdf = outside + inside - radius
-    return -sdf
-
-
-def octave(height, width, cell, rng):
-    sh = max(2, height // cell)
-    sw = max(2, width // cell)
-    noise = rng.random((sh, sw), dtype=np.float32)
-    image = Image.fromarray((noise * 255).astype(np.uint8), "L")
-    image = image.resize((width, height), Image.Resampling.BICUBIC)
-    return np.asarray(image, dtype=np.float32) / 255.0
-
-
-def foil_rgb(seed):
-    rng = np.random.default_rng(seed)
-    fine = octave(TH, TW, 10, rng)
-    mid = octave(TH, TW, 28, rng)
-    broad = octave(TH, TW, 70, rng)
-    n = fine * 0.45 + mid * 0.35 + broad * 0.20
-    ys = np.linspace(0, 1, TH, dtype=np.float32)[:, None]
-    xs = np.linspace(-1, 1, TW, dtype=np.float32)[None, :]
-    light = np.exp(-((xs * 0.85) ** 2 + (ys - 0.18) ** 2) / 0.55)
-    tone = 0.90 + 0.16 * light + (n - 0.5) * 0.16
-    rgb = np.clip(FOIL * tone[..., None], 0, 255)
-
-    rad = MESH_RAD / MESH_W * TW
-    seal = MESH_SEAL / MESH_W * TW
-    dist = rounded_sdf(TW, TH, rad)
-    band = (dist > 1.5) & (dist < seal)
-    phase = np.sin(dist / seal * np.pi * 9.0)
-    dark = band & (phase > 0.45)
-    bright = band & (phase < -0.45)
-    rgb[dark] *= 0.80
-    rgb[bright] = np.clip(rgb[bright] + 16, 0, 255)
-    lip = dist < seal * 0.28
-    fall = np.clip(dist / (seal * 0.28), 0, 1)
-    rgb[lip] *= (0.72 + 0.28 * fall[lip])[..., None]
-    return np.clip(rgb, 0, 255).astype(np.uint8), dist, n
+    return -(outside + inside - radius)
 
 
 def height_to_normal(height, strength):
@@ -138,234 +133,89 @@ def height_to_normal(height, strength):
     return (np.clip(rgb, 0, 1) * 255).astype(np.uint8)
 
 
-def center_text(draw, cx, top, text, face, fill, stroke=0, stroke_fill=None):
-    bbox = draw.textbbox((0, 0), text, font=face, stroke_width=stroke)
-    width = bbox[2] - bbox[0]
-    x = cx - width / 2 - bbox[0]
-    y = top - bbox[1]
-    draw.text((x, y), text, font=face, fill=fill, stroke_width=stroke, stroke_fill=stroke_fill)
-    return bbox[3] - bbox[1]
+def sample_foil_rgb(rgb: np.ndarray, alpha: np.ndarray) -> np.ndarray:
+    """Average champagne foil from the outer seal band."""
+    h, w = alpha.shape
+    ys, xs = np.where(alpha > 128)
+    if len(xs) == 0:
+        return np.array([206, 164, 96], np.float32)
+    y0, y1 = ys.min(), ys.max()
+    x0, x1 = xs.min(), xs.max()
+    band = max(4, int(0.04 * (x1 - x0)))
+    mask = np.zeros_like(alpha, dtype=bool)
+    mask[y0 : y0 + band, x0:x1] = alpha[y0 : y0 + band, x0:x1] > 128
+    mask[y1 - band : y1 + 1, x0:x1] = alpha[y1 - band : y1 + 1, x0:x1] > 128
+    mask[y0:y1, x0 : x0 + band] = alpha[y0:y1, x0 : x0 + band] > 128
+    mask[y0:y1, x1 - band : x1 + 1] = alpha[y0:y1, x1 - band : x1 + 1] > 128
+    # Drop very dark / very bright specular blowouts.
+    lum = rgb.mean(axis=2)
+    mask &= (lum > 60) & (lum < 230)
+    if mask.sum() < 50:
+        return rgb[alpha > 128].mean(axis=0).astype(np.float32)
+    return rgb[mask].mean(axis=0).astype(np.float32)
 
 
-def ImageChops_subtract(a, b):
-    from PIL import ImageChops
+def photo_to_uv(path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Crop the pouch silhouette and resize into the UV rectangle.
 
-    return ImageChops.subtract(a, b)
+    Returns front RGB uint8 (TW,TH), foil RGB float, and a soft label mask.
+    """
+    photo = Image.open(path).convert("RGBA")
+    arr = np.asarray(photo)
+    alpha = arr[:, :, 3]
+    rgb = arr[:, :, :3].astype(np.float32)
+    mask = alpha > 128
+    ys, xs = np.where(mask)
+    if len(xs) == 0:
+        raise RuntimeError(f"No opaque pouch pixels in {path}")
+    # Trim a couple of soft-alpha fringe pixels.
+    pad = 2
+    x0 = max(0, int(xs.min()) + pad)
+    y0 = max(0, int(ys.min()) + pad)
+    x1 = min(arr.shape[1] - 1, int(xs.max()) - pad)
+    y1 = min(arr.shape[0] - 1, int(ys.max()) - pad)
+    crop_rgba = photo.crop((x0, y0, x1 + 1, y1 + 1))
+    foil = sample_foil_rgb(rgb, alpha)
 
+    # Composite onto foil so corner / notch holes don't go black after resize.
+    base = Image.new("RGB", crop_rgba.size, tuple(int(c) for c in foil))
+    base.paste(crop_rgba, mask=crop_rgba.split()[-1])
+    uv = base.resize((TW, TH), Image.Resampling.LANCZOS)
+    front = np.asarray(uv, dtype=np.uint8)
 
-def ImageChops_shift(image, dx, dy):
-    from PIL import ImageChops
-
-    return ImageChops.offset(image, dx, dy)
-
-
-def stripes(draw, y, inset):
-    thickness = int(TH * 0.018)
-    x0 = int(TW * inset)
-    x1 = TW - x0
-    draw.rectangle((x0, y, x1, y + thickness), fill=TEAL)
-    draw.rectangle((x0, y + 3, x1, y + 7), fill=TEAL_HI)
-    draw.rectangle((x0, y + thickness - 3, x1, y + thickness), fill=TEAL_DK)
-
-
-def badge(overlay):
-    mask = Image.new("L", (TW, TH), 0)
-    draw = ImageDraw.Draw(mask)
-    box = (int(TW * 0.195), int(TH * 0.078), int(TW * 0.805), int(TH * 0.332))
-    radius = int(TW * 0.055)
-    draw.rounded_rectangle(box, radius=radius, fill=255)
-    cx = TW / 2
-    bump_w = (box[2] - box[0]) * 0.42
-    bump_h = (box[3] - box[1]) * 0.20
-    draw.ellipse((cx - bump_w / 2, box[1] - bump_h * 0.72, cx + bump_w / 2, box[1] + bump_h * 0.55), fill=255)
-    draw.ellipse((cx - bump_w * 0.62, box[1] - bump_h * 0.15, cx + bump_w * 0.62, box[1] + bump_h * 0.85), fill=255)
-
-    outer = mask.filter(ImageFilter.MaxFilter(15))
-    inner = mask.filter(ImageFilter.MinFilter(11))
-    line = Image.eval(inner, lambda p: 255 if p > 200 else 0)
-    line = ImageChops_subtract(line, line.filter(ImageFilter.MinFilter(7)))
-
-    pixels = np.zeros((TH, TW, 4), np.uint8)
-    y0, y1 = box[1] - int(bump_h), box[3]
-    for y in range(max(0, y0), min(TH, y1)):
-        t = (y - y0) / max(1, (y1 - y0))
-        pixels[y, :, 0] = int(176 - 50 * t)
-        pixels[y, :, 1] = int(48 - 16 * t)
-        pixels[y, :, 2] = int(42 - 12 * t)
-        pixels[y, :, 3] = 255
-    grad = Image.fromarray(pixels, "RGBA")
-    red_layer = Image.new("RGBA", (TW, TH), (0, 0, 0, 0))
-    red_layer.paste(grad, mask=mask)
-
-    cream_edge = Image.new("RGBA", (TW, TH), IVORY)
-    cream_edge.putalpha(outer)
-    gold_line = Image.new("RGBA", (TW, TH), GOLD)
-    gold_line.putalpha(line)
-
-    shadow = Image.new("RGBA", (TW, TH), (40, 24, 16, 255))
-    shadow.putalpha(outer.filter(ImageFilter.GaussianBlur(10)))
-    shadow = ImageChops_shift(shadow, 0, 8)
-
-    image = overlay
-    image = Image.alpha_composite(image, shadow)
-    image = Image.alpha_composite(image, cream_edge)
-    image = Image.alpha_composite(image, red_layer)
-    image = Image.alpha_composite(image, gold_line)
-    return image, box
+    # Label mask: pixels that diverge from foil (printed sticker).
+    foil_img = foil.reshape(1, 1, 3)
+    dist = np.linalg.norm(front.astype(np.float32) - foil_img, axis=2)
+    # Soft mask; cream/red/teal art sits well above foil noise.
+    label = np.clip((dist - 28.0) / 50.0, 0.0, 1.0)
+    # Keep the outer seal mostly metallic even if the photo is mottled.
+    dist_sdf = rounded_sdf(TW, TH, MESH_RAD / MESH_W * TW)
+    seal = MESH_SEAL / MESH_W * TW
+    on_seal = dist_sdf < seal * 1.05
+    label = np.where(on_seal, label * 0.15, label)
+    return front, foil, label.astype(np.float32)
 
 
-def wordmark(draw, cx, top, width):
-    tastee = fit_font(LOBSTER, "Tastee", width, 250)
-    tack = fit_font(LOBSTER, "Tack", width * 0.72, 220)
-    star_r = int(TW * 0.028)
-    draw_compass(draw, cx, top + star_r * 0.15, star_r, IVORY, GOLD, RED_DEEP)
-    wing = star_r * 1.15
-    for side in (-1, 1):
-        x = cx + side * star_r * 1.7
-        draw.line((x, top + 4, x + side * wing, top - star_r * 0.15), fill=IVORY, width=4)
-        draw.line((x, top + star_r * 0.85, x + side * wing * 0.75, top + star_r * 0.55), fill=IVORY, width=3)
-    y = top + star_r * 2 + 8
-    h = center_text(draw, cx, y, "Tastee", tastee, IVORY, stroke=7, stroke_fill=RED_DEEP)
-    center_text(draw, cx, y + h - 8, "Tack", tack, IVORY, stroke=7, stroke_fill=RED_DEEP)
+def maps_from_photo(front: np.ndarray, foil: np.ndarray, label: np.ndarray):
+    rad = MESH_RAD / MESH_W * TW
+    seal = MESH_SEAL / MESH_W * TW
+    dist = rounded_sdf(TW, TH, rad)
 
+    # Mild foil shading from the photo itself (already in front).
+    rgb = front.copy()
 
-def paste_sprite(base, sprite, cx, cy):
-    x = int(cx - sprite.width / 2)
-    y = int(cy - sprite.height / 2)
-    layer = Image.new("RGBA", base.size, (0, 0, 0, 0))
-    layer.paste(sprite, (x, y), sprite)
-    return Image.alpha_composite(base, layer)
+    metal = np.clip(255.0 * (1.0 - label), 0, 255).astype(np.uint8)
+    rough = np.clip(48 + label * 170, 0, 255).astype(np.uint8)
 
-
-def preserves_art(size):
-    """Jar of nut butter with berry cluster."""
-    s = int(size)
-    image = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    d = ImageDraw.Draw(image)
-    # Jar body
-    jar = (int(s * 0.18), int(s * 0.34), int(s * 0.62), int(s * 0.88))
-    d.rounded_rectangle(jar, radius=int(s * 0.06), fill=(214, 168, 96, 255), outline=(120, 72, 28, 255), width=3)
-    d.rectangle((jar[0] + 8, jar[1] + 18, jar[2] - 8, jar[3] - 10), fill=(186, 128, 58, 255))
-    # Label band
-    d.rectangle((jar[0] + 6, int(s * 0.52), jar[2] - 6, int(s * 0.68)), fill=(244, 228, 190, 255))
-    d.ellipse((int(s * 0.30), int(s * 0.55), int(s * 0.50), int(s * 0.66)), fill=(150, 70, 36, 255))
-    # Lid
-    lid = (int(s * 0.22), int(s * 0.24), int(s * 0.58), int(s * 0.38))
-    d.rounded_rectangle(lid, radius=8, fill=(92, 48, 28, 255))
-    d.rectangle((int(s * 0.26), int(s * 0.28), int(s * 0.54), int(s * 0.34)), fill=(150, 90, 48, 255))
-    # Berries to the right
-    berries = [
-        (0.68, 0.42, 0.12, (128, 24, 48, 255), (186, 42, 72, 255)),
-        (0.80, 0.50, 0.11, (110, 18, 40, 255), (168, 30, 58, 255)),
-        (0.72, 0.60, 0.10, (140, 28, 52, 255), (200, 64, 86, 255)),
-        (0.84, 0.62, 0.09, (100, 16, 34, 255), (160, 36, 56, 255)),
-        (0.76, 0.72, 0.10, (120, 22, 44, 255), (180, 48, 70, 255)),
-    ]
-    for bx, by, br, dark, light in berries:
-        cx, cy, r = s * bx, s * by, s * br
-        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=dark)
-        d.ellipse((cx - r * 0.7, cy - r * 0.7, cx + r * 0.45, cy + r * 0.45), fill=light)
-        d.ellipse((cx - r * 0.35, cy - r * 0.55, cx - r * 0.05, cy - r * 0.2), fill=(240, 170, 170, 255))
-    # Leaf
-    d.ellipse((int(s * 0.60), int(s * 0.34), int(s * 0.74), int(s * 0.46)), fill=(48, 120, 58, 255))
-    return image
-
-
-def veggie_art(size):
-    """Whole carrot with leafy top."""
-    s = int(size)
-    image = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    d = ImageDraw.Draw(image)
-    # Leaves
-    for i, (ang, shade) in enumerate(((-35, (56, 130, 58, 255)), (0, (40, 110, 48, 255)), (32, (70, 148, 70, 255)))):
-        leaf = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-        ld = ImageDraw.Draw(leaf)
-        ld.ellipse((int(s * 0.40), int(s * 0.06), int(s * 0.62), int(s * 0.42)), fill=shade)
-        leaf = leaf.rotate(ang, center=(s * 0.52, s * 0.28), resample=Image.Resampling.BICUBIC)
-        image = Image.alpha_composite(image, leaf)
-    d = ImageDraw.Draw(image)
-    # Carrot body taper
-    pts = [
-        (s * 0.42, s * 0.30),
-        (s * 0.62, s * 0.30),
-        (s * 0.56, s * 0.78),
-        (s * 0.50, s * 0.90),
-        (s * 0.44, s * 0.78),
-    ]
-    d.polygon(pts, fill=(232, 118, 36, 255), outline=(168, 72, 18, 255))
-    d.line([(s * 0.48, s * 0.36), (s * 0.50, s * 0.82)], fill=(255, 170, 90, 255), width=3)
-    d.line([(s * 0.54, s * 0.38), (s * 0.52, s * 0.80)], fill=(196, 88, 24, 255), width=2)
-    return image
-
-
-def side_card(base, cx, cy, width, height, fill, art, caption):
-    draw = ImageDraw.Draw(base)
-    box = (cx - width / 2, cy - height / 2, cx + width / 2, cy + height / 2)
-    draw.rounded_rectangle(box, radius=22, fill=fill, outline=GOLD, width=5)
-    art_size = int(min(width, height) * 0.58)
-    sprite = art(art_size)
-    base = paste_sprite(base, sprite, cx, cy - height * 0.10)
-    draw = ImageDraw.Draw(base)
-    face = fit_font(SERIF, caption, int(width * 0.88), 34)
-    center_text(draw, cx, cy + height * 0.28, caption, face, IVORY, stroke=2, stroke_fill=RED_DEEP)
-    return base
-
-
-def complete_rule(draw, y, text):
-    face = fit_font(SANS_BOLD, text, int(TW * 0.42), 42)
-    cx = TW / 2
-    bbox = draw.textbbox((0, 0), text, font=face)
-    tw = bbox[2] - bbox[0]
-    gap = 18
-    line_w = int(TW * 0.10)
-    x0 = cx - tw / 2 - gap - line_w
-    x1 = cx + tw / 2 + gap
-    for i in range(3):
-        yy = y + 10 + i * 10
-        draw.rectangle((x0, yy, x0 + line_w, yy + 4), fill=TEAL)
-        draw.rectangle((x1, yy, x1 + line_w, yy + 4), fill=TEAL)
-    center_text(draw, cx, y, text, face, TEAL)
-
-
-def draw_front(foil):
-    overlay = Image.new("RGBA", (TW, TH), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(overlay)
-    # Teal bands behind the cream panel / badge shoulders.
-    stripes(draw, int(TH * 0.205), 0.108)
-    stripes(draw, int(TH * 0.205) + int(TH * 0.028), 0.108)
-
-    panel = (int(TW * 0.145), int(TH * 0.300), int(TW * 0.855), int(TH * 0.900))
-    draw.rounded_rectangle(panel, radius=58, fill=CREAM)
-    draw.rounded_rectangle(panel, radius=58, outline=RED_DEEP, width=9)
-    inset = (panel[0] + 16, panel[1] + 16, panel[2] - 16, panel[3] - 16)
-    draw.rounded_rectangle(inset, radius=46, outline=GOLD_DIM, width=4)
-
-    overlay, _box = badge(overlay)
-    draw = ImageDraw.Draw(overlay)
-    wordmark(draw, TW / 2, int(TH * 0.098), int(TW * 0.46))
-
-    title_w = int(TW * 0.68)
-    lines = ["Nut Butter", "Sandwich"]
-    faces = [fit_font(SERIF, line, title_w, 150) for line in lines]
-    y = int(TH * 0.378)
-    halo = (236, 224, 198, 255)
-    for line, face in zip(lines, faces):
-        h = center_text(draw, TW / 2, y, line, face, TITLE, stroke=7, stroke_fill=halo)
-        y += int(h * 0.90)
-
-    complete_rule(draw, int(TH * 0.545), "COMPLETE LUNCH")
-
-    card_y = TH * 0.700
-    card_w, card_h = TW * 0.28, TH * 0.22
-    gap = TW * 0.04
-    left_cx = TW / 2 - card_w / 2 - gap / 2
-    right_cx = TW / 2 + card_w / 2 + gap / 2
-    overlay = side_card(overlay, left_cx, card_y, card_w, card_h, CARD_RED, preserves_art, "Fruit Preserves")
-    overlay = side_card(overlay, right_cx, card_y, card_w, card_h, CARD_GREEN, veggie_art, "Veggie Stick")
-
-    draw = ImageDraw.Draw(overlay)
-    draw_compass(draw, TW / 2, int(TH * 0.860), int(TW * 0.034), GOLD, (120, 78, 36, 255), CREAM)
-    return overlay
+    gray = front.mean(axis=2).astype(np.float32)
+    # Invert so bright specular lobes read as raised foil.
+    height = (gray.mean() - gray) / 255.0
+    height *= 1.0 - 0.75 * label
+    ridge = np.sin(dist / max(seal, 1) * np.pi * 9.0)
+    band = ((dist > 2) & (dist < seal)).astype(np.float32)
+    height = height * 0.65 + ridge * band * (1.0 - label) * 0.9
+    normal = height_to_normal(height, strength=3.4)
+    return rgb, metal, rough, normal, dist
 
 
 def rule(draw, x0, x1, y, weight, color=BLACK):
@@ -404,7 +254,7 @@ def nutrition_row(draw, x0, x1, y, left, right, face, indent=0, bar=True):
     return y2
 
 
-def draw_back():
+def draw_back_overlay():
     overlay = Image.new("RGBA", (TW, TH), (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
     panel = (int(TW * 0.11), int(TH * 0.055), int(TW * 0.89), int(TH * 0.945))
@@ -417,11 +267,11 @@ def draw_back():
     mark = fit_font(LOBSTER, "Tastee Tack", x1 - x0, 92)
     h = center_text(draw, TW / 2, y, "Tastee Tack", mark, RED)
     y += h + 8
-    name = fit_font(SERIF, "Nut Butter Sandwich", x1 - x0, 54)
-    h = center_text(draw, TW / 2, y, "Nut Butter Sandwich", name, TITLE)
+    name = fit_font(SERIF, MEAL_NAME, x1 - x0, 54)
+    h = center_text(draw, TW / 2, y, MEAL_NAME, name, TITLE)
     y += h + 6
     sub = font(SANS, 32)
-    h = center_text(draw, TW / 2, y, "Complete lunch  ·  one third of the day", sub, (60, 48, 36, 255))
+    h = center_text(draw, TW / 2, y, "Complete meal  ·  one third of the day", sub, (60, 48, 36, 255))
     y += h + 16
     y = rule(draw, x0, x1, y, 4, TEAL)
 
@@ -429,7 +279,7 @@ def draw_back():
     draw.text((x0, y), "Nutrition Facts", font=facts, fill=BLACK)
     y += 92
     serving = font(SANS_BOLD, 36)
-    y = nutrition_row(draw, x0, x1, y, "Serving size", "1 pouch (290 g)", serving, bar=False)
+    y = nutrition_row(draw, x0, x1, y, "Serving size", SERVING, serving, bar=False)
     y += 4
     y = rule(draw, x0, x1, y, 14)
     small = font(SANS_BOLD, 32)
@@ -438,8 +288,8 @@ def draw_back():
     cal_label = font(SANS_BOLD, 48)
     cal_num = font(SANS_BOLD, 108)
     draw.text((x0, y + 28), "Calories", font=cal_label, fill=BLACK)
-    num_w = cal_num.getlength("660")
-    draw.text((x1 - num_w, y), "660", font=cal_num, fill=BLACK)
+    num_w = cal_num.getlength(CALORIES)
+    draw.text((x1 - num_w, y), CALORIES, font=cal_num, fill=BLACK)
     y += 120
     y = rule(draw, x0, x1, y, 8)
 
@@ -450,20 +300,9 @@ def draw_back():
 
     body = font(SANS, 34)
     bold = font(SANS_BOLD, 34)
-    rows = [
-        (bold, "Total Fat 28g", "36%", 0),
-        (body, "Saturated Fat 5g", "25%", 28),
-        (body, "Trans Fat 0g", "", 28),
-        (bold, "Cholesterol 0mg", "0%", 0),
-        (bold, "Sodium 520mg", "23%", 0),
-        (bold, "Total Carbohydrate 82g", "30%", 0),
-        (body, "Dietary Fiber 10g", "36%", 28),
-        (body, "Total Sugars 22g", "", 28),
-        (body, "Includes 8g Added Sugars", "16%", 56),
-        (bold, "Protein 18g", "36%", 0),
-    ]
-    for face, left, right, indent in rows:
-        heavy = face is bold and indent == 0
+    for kind, left, right, indent in NUTRI_ROWS:
+        face = bold if kind == "bold" else body
+        heavy = kind == "bold" and indent == 0
         y = nutrition_row(draw, x0, x1, y, left, right, face, indent=indent, bar=not heavy)
         if heavy:
             y = rule(draw, x0, x1, y - 6, 4)
@@ -485,68 +324,51 @@ def draw_back():
         y += 8
     y += 8
     note = font(SANS, 26)
-    note_lines = wrap(
+    for line in wrap(
         draw,
         "* Percent Daily Values are based on a 2,000 calorie diet. "
-        "One pouch is about one third of that day: the calories, protein, "
-        "vitamins, and minerals listed here.",
+        "One pouch is about one third of that day.",
         note,
         x1 - x0,
-    )
-    for line in note_lines:
+    ):
         draw.text((x0, y), line, font=note, fill=BLACK)
         y += 32
     y += 10
     head = font(SANS_BOLD, 30)
     draw.text((x0, y), "Ingredients", font=head, fill=BLACK)
     y += 40
-    ingredients = (
-        "Wheat bread, peanut butter (roasted peanuts, salt), fruit preserves "
-        "(berries, sugar, pectin, citric acid), carrot stick, vitamin blend "
-        "(vitamin A palmitate, ascorbic acid, vitamin D3, vitamin E acetate, "
-        "pyridoxine, calcium carbonate, ferric phosphate, potassium chloride)."
-    )
     ing_font = font(SANS, 28)
-    for line in wrap(draw, ingredients, ing_font, x1 - x0):
+    for line in wrap(draw, INGREDIENTS, ing_font, x1 - x0):
         draw.text((x0, y), line, font=ing_font, fill=BLACK)
         y += 34
     y += 8
     contains = font(SANS_BOLD, 30)
-    draw.text((x0, y), "Contains wheat, peanuts.", font=contains, fill=BLACK)
+    draw.text((x0, y), CONTAINS, font=contains, fill=BLACK)
     y += 46
     foot = font(SANS, 28)
-    center_text(draw, TW / 2, y, "Net wt 290 g", foot, (50, 40, 32, 255))
+    center_text(draw, TW / 2, y, NET_WT, foot, (50, 40, 32, 255))
     y += 40
     center_text(draw, TW / 2, y, "Store cool and dry.", foot, (50, 40, 32, 255))
     draw_compass(draw, TW / 2, panel[3] - 110, 36, GOLD_DIM, RED_DEEP, CREAM)
-    if y > panel[3] - 160:
-        print(f"warning: back copy ends at {y}, panel ends at {panel[3]}")
     return overlay
 
 
-def maps_from_overlay(foil, overlay, noise, dist):
-    color = Image.fromarray(foil, "RGB").convert("RGBA")
-    color = Image.alpha_composite(color, overlay)
-    rgb = np.asarray(color.convert("RGB"), dtype=np.uint8)
-    alpha = np.asarray(overlay.split()[-1], dtype=np.uint8)
-    ink = alpha > 24
+def foil_back_rgb(foil: np.ndarray, seed: int = 11) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    rng = np.random.default_rng(seed)
 
-    grain = (noise - 0.5) * 12
-    painted = rgb.astype(np.float32)
-    painted[ink] += grain[ink, None]
-    rgb = np.clip(painted, 0, 255).astype(np.uint8)
+    def octave(cell):
+        sh = max(2, TH // cell)
+        sw = max(2, TW // cell)
+        noise = rng.random((sh, sw), dtype=np.float32)
+        image = Image.fromarray((noise * 255).astype(np.uint8), "L")
+        image = image.resize((TW, TH), Image.Resampling.BICUBIC)
+        return np.asarray(image, dtype=np.float32) / 255.0
 
-    seal = MESH_SEAL / MESH_W * TW
-    rough_foil = np.clip(52 + (noise - 0.5) * 46, 28, 110)
-    rough = np.where(ink, 214, rough_foil).astype(np.uint8)
-    metal = np.where(ink, 0, 255).astype(np.uint8)
-
-    crinkle = (noise - noise.mean()) * (1.0 - 0.9 * (alpha.astype(np.float32) / 255.0))
-    ridge = np.sin(dist / max(seal, 1) * np.pi * 9.0)
-    band = ((dist > 2) & (dist < seal)).astype(np.float32)
-    height = crinkle * 0.55 + ridge * band * (1.0 - ink.astype(np.float32)) * 0.85
-    normal = height_to_normal(height, strength=3.2)
-    return rgb, metal, rough, normal
+    n = octave(10) * 0.45 + octave(28) * 0.35 + octave(70) * 0.20
+    tone = 0.92 + (n - 0.5) * 0.14
+    rgb = np.clip(foil.reshape(1, 1, 3) * tone[..., None], 0, 255).astype(np.uint8)
+    dist = rounded_sdf(TW, TH, MESH_RAD / MESH_W * TW)
+    return rgb, dist, n
 
 
 def save_set(name, rgb, metal, rough, normal):
@@ -561,21 +383,37 @@ def save_set(name, rgb, metal, rough, normal):
     Image.fromarray(metal, "L").save(paths["metal"], optimize=True)
     Image.fromarray(rough, "L").save(paths["rough"], optimize=True)
     Image.fromarray(normal, "RGB").save(paths["normal"], optimize=True)
-    for key, path in paths.items():
+    for path in paths.values():
         print(f"wrote {path}")
-    return paths
 
 
 def main():
+    if not REFERENCE.exists():
+        raise SystemExit(f"Missing photo reference: {REFERENCE}")
     if not LOBSTER.exists():
         raise SystemExit(f"Missing wordmark font: {LOBSTER}")
-    front_foil, dist, noise = foil_rgb(seed=7)
-    front = draw_front(front_foil)
-    save_set("front", *maps_from_overlay(front_foil, front, noise, dist))
 
-    back_foil, dist_b, noise_b = foil_rgb(seed=19)
-    back = draw_back()
-    save_set("back", *maps_from_overlay(back_foil, back, noise_b, dist_b))
+    front, foil, label = photo_to_uv(REFERENCE)
+    rgb, metal, rough, normal, _dist = maps_from_photo(front, foil, label)
+    save_set("front", rgb, metal, rough, normal)
+
+    back_rgb, dist_b, noise_b = foil_back_rgb(foil, seed=19)
+    overlay = draw_back_overlay()
+    color = Image.fromarray(back_rgb, "RGB").convert("RGBA")
+    color = Image.alpha_composite(color, overlay)
+    back = np.asarray(color.convert("RGB"), dtype=np.uint8)
+    alpha = np.asarray(overlay.split()[-1], dtype=np.uint8)
+    ink = alpha > 24
+    metal_b = np.where(ink, 0, 255).astype(np.uint8)
+    rough_b = np.where(ink, 214, np.clip(52 + (noise_b - 0.5) * 46, 28, 110)).astype(np.uint8)
+    seal = MESH_SEAL / MESH_W * TW
+    crinkle = (noise_b - noise_b.mean()) * (1.0 - 0.9 * (alpha.astype(np.float32) / 255.0))
+    ridge = np.sin(dist_b / max(seal, 1) * np.pi * 9.0)
+    band = ((dist_b > 2) & (dist_b < seal)).astype(np.float32)
+    height = crinkle * 0.55 + ridge * band * (1.0 - ink.astype(np.float32)) * 0.85
+    normal_b = height_to_normal(height, strength=3.2)
+    save_set("back", back, metal_b, rough_b, normal_b)
+    print(f"front mapped from {REFERENCE.name} foil={tuple(int(c) for c in foil)}")
 
 
 if __name__ == "__main__":

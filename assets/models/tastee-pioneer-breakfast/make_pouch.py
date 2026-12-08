@@ -34,9 +34,23 @@ H = W * 2480 / 2048
 RAD = 0.016
 SEAL = 0.012
 BELLY = 0.016
+
+# Tear notches on the left/right seals near the top (measured from refs ~12% from top).
+NOTCH_Z = H * 0.876
+NOTCH_HALF = 0.0034
+NOTCH_DEPTH = 0.0040
+
+
+def tear_notch_inset(z):
+    """Meters to pull the outer left/right seal edge inward at the tear notches."""
+    t = (z - NOTCH_Z) / NOTCH_HALF
+    if abs(t) >= 1.0:
+        return 0.0
+    return NOTCH_DEPTH * math.sqrt(max(0.0, 1.0 - t * t))
+
 # Straight sections, arc segments around each corner, and rings across the seal.
-SX = 40
-SZ = 52
+SX = 48
+SZ = 72
 NC = 8
 NR = 7
 
@@ -164,6 +178,12 @@ def scallop(x, z, outer):
     ox, oz = outward(x, z)
     tangent = -oz * x + ox * z
     wave = 0.00036 * math.sin(tangent * 200.0) + 0.00015 * math.sin(tangent * 72.0 + 0.4)
+    # Tear notches: cut into the left/right seal walls near the top.
+    inset = tear_notch_inset(z)
+    if inset > 0.0 and abs(ox) > abs(oz):
+        # ox points outward; move inward by inset.
+        x -= ox * inset
+        z -= oz * inset * 0.15
     if z <= 1e-4:
         return x + wave * 0.35, 0.0
     return x + ox * wave, z + oz * wave
