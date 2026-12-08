@@ -41,8 +41,8 @@ CAP_TOP = 0.1980
 LIP_Z = 0.1835
 LABEL_Z0 = 0.090
 LABEL_Z1 = 0.146
-# Free surface a little below the cap, in the clear shoulder/neck (matches reference).
-WATER_Z = 0.169
+# Free surface at the neck/shoulder — full, but not to the tippy-top under the cap.
+WATER_Z = 0.158
 WALL_THICK = 0.0007
 SEGMENTS = 80  # divisible by 5 so the petaloid base repeats evenly
 
