@@ -39,20 +39,23 @@ CAP_R = 0.0158
 CAP_BOTTOM = 0.1800
 CAP_TOP = 0.1980
 LIP_Z = 0.1835
-# Keep the wrap on the smooth mid-body (ribs end ~0.086, shoulder taper ~0.150).
-# Height span matches the photo label band (navy stripe to navy stripe).
-LABEL_Z0 = 0.092
-LABEL_Z1 = 0.138
+# Wrap on the smooth mid-body just above the ribs (ribs end ~0.086).
+# Kept low so a full clear shoulder sits above the artwork (matches the photo).
+LABEL_Z0 = 0.082
+LABEL_Z1 = 0.112
 # Front of the wrap arcs upward (reference peaked top over the mountains).
-LABEL_ARC = 0.017
+LABEL_ARC = 0.011
 # Free surface high in the neck — small air gap under the cap (reference).
 WATER_Z = 0.168
 WALL_THICK = 0.00065
 SEGMENTS = 80  # divisible by 5 so the petaloid base repeats evenly
+# Quarter-ellipse shoulder dome (wide & round like the product photo).
+SHOULDER_Z0 = 0.132
+SHOULDER_Z1 = 0.179
 
 NAVY = (16 / 255, 52 / 255, 110 / 255, 1)
-# Near-black navy (low blue channel): area lights otherwise wash the cap cyan.
-CAP_BLUE = (1 / 255, 4 / 255, 14 / 255, 1)
+# Dark cap albedo — preview lighting lifts this; keep base near the artifact's shadow blues.
+CAP_BLUE = (1 / 255, 18 / 255, 52 / 255, 1)
 CREAM = (0.96, 0.94, 0.90, 1)
 # Keep the wrap outside the solidified bottle wall (outer ~BODY_R after solidify).
 LABEL_RADIUS = BODY_R + 0.0016
@@ -137,22 +140,23 @@ def wall_radius(z):
     """Outer radius of the axisymmetric body, above the petaloid base."""
     if z <= 0.026:
         return BODY_R
-    if z < 0.086:
-        t = (z - 0.026) / (0.086 - 0.026)
+    rib_z1 = 0.080
+    if z < rib_z1:
+        t = (z - 0.026) / (rib_z1 - 0.026)
         envelope = math.sin(math.pi * t) ** 0.4
         # ~7–8 major ribs across the grip band (reference product shot).
         rib = math.sin(t * 7.5 * math.tau)
         return BODY_R + 0.00235 * rib * envelope
-    if z < 0.150:
+    if z < SHOULDER_Z0:
         return BODY_R
-    if z < 0.170:
-        t = (z - 0.150) / (0.170 - 0.150)
-        s = t ** 0.8
-        s = s * s * (3 - 2 * s)
-        return BODY_R + (NECK_R - BODY_R) * s
+    if z < SHOULDER_Z1:
+        # Quarter-ellipse: convex rounded shoulder (not a conical taper).
+        t = (z - SHOULDER_Z0) / (SHOULDER_Z1 - SHOULDER_Z0)
+        t = min(1.0, max(0.0, t))
+        return NECK_R + (BODY_R - NECK_R) * math.sqrt(max(0.0, 1.0 - t * t))
     radius = NECK_R
-    radius += 0.0010 * math.exp(-0.5 * ((z - 0.1710) / 0.0017) ** 2)
-    radius += 0.0019 * math.exp(-0.5 * ((z - 0.1806) / 0.0019) ** 2)
+    radius += 0.0010 * math.exp(-0.5 * ((z - 0.1790) / 0.0017) ** 2)
+    radius += 0.0019 * math.exp(-0.5 * ((z - 0.1810) / 0.0019) ** 2)
     if z > 0.1824:
         radius = NECK_R + 0.0005
     return radius
@@ -234,15 +238,16 @@ def build_bottle():
         rings.append(verts)
 
     zs = [0.026]
+    rib_z1 = 0.080
     steps = 8 * 8
     for i in range(1, steps + 1):
-        zs.append(0.026 + (0.086 - 0.026) * i / steps)
-    for i in range(1, 7):
-        zs.append(0.086 + (0.150 - 0.086) * i / 6)
-    for i in range(1, 12):
-        zs.append(0.150 + (0.170 - 0.150) * i / 11)
-    for i in range(1, 14):
-        zs.append(0.170 + (LIP_Z - 0.170) * i / 13)
+        zs.append(0.026 + (rib_z1 - 0.026) * i / steps)
+    for i in range(1, 8):
+        zs.append(rib_z1 + (SHOULDER_Z0 - rib_z1) * i / 7)
+    for i in range(1, 18):
+        zs.append(SHOULDER_Z0 + (SHOULDER_Z1 - SHOULDER_Z0) * i / 17)
+    for i in range(1, 10):
+        zs.append(SHOULDER_Z1 + (LIP_Z - SHOULDER_Z1) * i / 9)
 
     for z in zs:
         verts = [bm.verts.new(p) for p in ring_points(z, wall_radius(z), SEGMENTS)]
@@ -330,26 +335,21 @@ def build_water():
     bm = bmesh.new()
 
     def radius_at(z):
-        # Stay just inside the bottle wall so the free surface reads clearly.
+        # Fill almost to the inner wall so refraction matches a full bottle (small air gap only).
+        gap = WALL_THICK + 0.00035
         if z <= 0.030:
-            return (BODY_R - 0.0024) * (z - 0.014) / (0.030 - 0.014)
-        if z < 0.150:
-            return BODY_R - 0.0024
-        if z < 0.170:
-            t = (z - 0.150) / 0.020
-            s = t * t * (3 - 2 * t)
-            return (BODY_R - 0.0024) + ((wall_radius(z) - 0.0016) - (BODY_R - 0.0024)) * s
-        return max(0.0085, wall_radius(z) - 0.0016)
+            return max(0.001, (BODY_R - gap) * (z - 0.014) / (0.030 - 0.014))
+        return max(0.0085, wall_radius(z) - gap)
 
     surface_r = radius_at(WATER_Z)
 
     zs = [0.020, 0.030]
     z = 0.030
-    while z < 0.150 - 1e-6:
-        z = min(0.150, z + 0.012)
+    while z < SHOULDER_Z0 - 1e-6:
+        z = min(SHOULDER_Z0, z + 0.012)
         zs.append(z)
-    for i in range(1, 10):
-        zs.append(0.150 + (WATER_Z - 0.150) * i / 9)
+    for i in range(1, 12):
+        zs.append(SHOULDER_Z0 + (WATER_Z - SHOULDER_Z0) * i / 11)
 
     rings = []
     center = bm.verts.new((0.0, 0.0, 0.016))
@@ -583,8 +583,139 @@ def configure_opaque_eevee(mat):
         mat.surface_render_method = "DITHERED"
 
 
+def black_studio_world(scene, name="Studio"):
+    """
+    Soft cool studio wrap for PET reflections/refraction.
+    A black Backdrop card behind the bottle keeps the camera from seeing this through
+    the silhouette — that combo matches product shots (luminous glass, black void).
+    """
+    world = bpy.data.worlds.new(name)
+    scene.world = world
+    world.use_nodes = True
+    background = world.node_tree.nodes["Background"]
+    background.inputs[0].default_value = (0.16, 0.20, 0.26, 1)
+    background.inputs[1].default_value = 0.35
+    return world
+
+
+def add_area_light(name, location, energy, size, color, target=(0.0, 0.0, 0.10), shape="SQUARE"):
+    light_data = bpy.data.lights.new(name, "AREA")
+    light_data.energy = energy
+    light_data.size = size
+    light_data.color = color
+    if hasattr(light_data, "shape"):
+        light_data.shape = shape
+    if shape == "RECTANGLE" and hasattr(light_data, "size_y"):
+        light_data.size_y = size * 1.8
+    light = bpy.data.objects.new(name, light_data)
+    link_object(light)
+    light.location = location
+    aim = Vector(target) - Vector(location)
+    light.rotation_euler = aim.to_track_quat("-Z", "Y").to_euler()
+    return light
+
+
+def add_black_backdrop():
+    """Large absorbing card behind the bottle — camera sees black through clear PET."""
+    bpy.ops.mesh.primitive_plane_add(size=2.4, location=(0.0, 0.45, 0.10))
+    plane = bpy.context.active_object
+    plane.name = "Backdrop"
+    plane.rotation_euler = (math.radians(90), 0.0, 0.0)
+    mat = bpy.data.materials.new("BackdropBlack")
+    mat.use_nodes = True
+    nodes = mat.node_tree.nodes
+    nodes.clear()
+    out = nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nodes.new("ShaderNodeBsdfPrincipled")
+    set_input(bsdf, ["Base Color"], (0.0, 0.0, 0.0, 1))
+    set_input(bsdf, ["Roughness"], 1.0)
+    set_input(bsdf, ["Specular IOR Level", "Specular"], 0.0)
+    set_input(bsdf, ["Metallic"], 0.0)
+    mat.node_tree.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    configure_opaque_eevee(mat)
+    plane.data.materials.append(mat)
+    return plane
+
+
+def add_emissive_softbox(name, location, width, height, emission, color, target=(0.0, 0.0, 0.08)):
+    """Large mesh softbox — broader cylinder reflections than a small area light."""
+    if name in bpy.data.objects:
+        bpy.data.objects.remove(bpy.data.objects[name], do_unlink=True)
+    bpy.ops.mesh.primitive_plane_add(size=1.0, location=location)
+    plane = bpy.context.active_object
+    plane.name = name
+    # Ensure the plane lives in the master scene collection (renderable).
+    for col in list(plane.users_collection):
+        col.objects.unlink(plane)
+    bpy.context.scene.collection.objects.link(plane)
+    # Default plane lies in XY; scale X/Y for size, keep thin in Z before aiming.
+    plane.scale = (width, height, 1.0)
+    aim = Vector(target) - Vector(location)
+    plane.rotation_euler = aim.to_track_quat("-Z", "Y").to_euler()
+    mat_name = f"{name}Mat"
+    if mat_name in bpy.data.materials:
+        bpy.data.materials.remove(bpy.data.materials[mat_name])
+    mat = bpy.data.materials.new(mat_name)
+    mat.use_nodes = True
+    nodes = mat.node_tree.nodes
+    nodes.clear()
+    out = nodes.new("ShaderNodeOutputMaterial")
+    emit = nodes.new("ShaderNodeEmission")
+    emit.inputs["Color"].default_value = (*color, 1.0)
+    emit.inputs["Strength"].default_value = emission
+    mat.node_tree.links.new(emit.outputs["Emission"], out.inputs["Surface"])
+    plane.data.materials.clear()
+    plane.data.materials.append(mat)
+    # Reflections/transmission only: lights the clear PET/water body without
+    # diffusely bleaching the opaque cream label (that was the lamp washout).
+    plane.visible_camera = False
+    plane.visible_shadow = False
+    plane.visible_diffuse = False
+    plane.visible_glossy = True
+    plane.visible_transmission = True
+    if hasattr(plane, "visible_volume_scatter"):
+        plane.visible_volume_scatter = True
+    return plane
+
+
+def product_shot_lights(prefix="Edit"):
+    """
+    Product-photo softbox rig.
+    Tall side softboxes (no shadow, not in camera) paint the ice-cyan body fill.
+    Front key stays modest so the opaque label does not wash out.
+    Nothing hot sits on the camera axis behind the bottle (that is the lamp washout).
+    """
+    names = []
+    # Front key/fill — only these should diffusely light the opaque label.
+    names.append(add_area_light(
+        f"{prefix}Key", (-0.16, -0.48, 0.12), 1.45, 0.42, (1.0, 0.98, 0.95), target=(0, 0, 0.10)
+    ).name)
+    names.append(add_area_light(
+        f"{prefix}Fill", (0.22, -0.42, 0.05), 0.75, 0.60, (0.78, 0.88, 1.0), target=(0, 0, 0.05)
+    ).name)
+    # Tall side softboxes — glossy/transmission only; cylinder-lens into cyan body fill.
+    # Softboxes a bit cooler/dimmer so the blue PET tint reads (not milky-white).
+    names.append(add_emissive_softbox(
+        f"{prefix}BoxL", (-0.18, -0.06, 0.07), 1.10, 1.40, 12.0, (0.65, 0.85, 1.0)
+    ).name)
+    names.append(add_emissive_softbox(
+        f"{prefix}BoxR", (0.18, -0.06, 0.07), 1.10, 1.40, 10.0, (0.65, 0.85, 1.0)
+    ).name)
+    names.append(add_emissive_softbox(
+        f"{prefix}BoxF", (0.0, -0.22, -0.04), 1.0, 0.6, 4.0, (0.55, 0.78, 1.0),
+        target=(0, 0, 0.04)
+    ).name)
+    names.append(add_area_light(
+        f"{prefix}Cap", (-0.06, -0.18, 0.28), 0.08, 0.10, (1.0, 0.99, 0.97), target=(0, 0, 0.195)
+    ).name)
+    names.append(add_area_light(
+        f"{prefix}Kick", (0.0, -0.24, -0.08), 1.1, 0.85, (0.6, 0.78, 0.95), target=(0, 0, 0.03)
+    ).name)
+    return names
+
+
 def setup_scene_for_editing(scene):
-    """Default the .blend to an editable look, not a flat preview render setup."""
+    """Default the .blend to the product-shot look (black studio, front key)."""
     engines = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items]
     if "BLENDER_EEVEE" in engines:
         scene.render.engine = "BLENDER_EEVEE"
@@ -592,32 +723,11 @@ def setup_scene_for_editing(scene):
         scene.eevee.use_raytracing = True
     scene.view_settings.view_transform = "AgX"
     scene.view_settings.look = "None"
-    scene.view_settings.exposure = 0.0
+    scene.view_settings.exposure = -0.05
 
-    world = bpy.data.worlds.new("Studio")
-    scene.world = world
-    world.use_nodes = True
-    background = world.node_tree.nodes["Background"]
-    # Dark studio like the product photo (clean highlights, no outdoor HDRI mud).
-    background.inputs[0].default_value = (0.02, 0.025, 0.03, 1)
-    background.inputs[1].default_value = 0.35
-
-    def area(name, location, energy, size, color=(1, 1, 1)):
-        light_data = bpy.data.lights.new(name, "AREA")
-        light_data.energy = energy
-        light_data.size = size
-        light_data.color = color
-        light = bpy.data.objects.new(name, light_data)
-        link_object(light)
-        light.location = location
-        aim = Vector((0.0, 0.0, 0.1)) - Vector(location)
-        light.rotation_euler = aim.to_track_quat("-Z", "Y").to_euler()
-
-    # Soft product-shot lights: keep the navy cap readable and light the grip ribs.
-    area("EditKey", (-0.16, -0.30, 0.22), 7.5, 0.32, (1.0, 0.98, 0.95))
-    area("EditFill", (0.24, -0.18, 0.06), 2.8, 0.40, (0.95, 0.96, 0.98))
-    area("EditRim", (0.0, 0.32, 0.14), 4.5, 0.24, (0.95, 0.97, 1.0))
-    area("EditKick", (0.0, -0.15, -0.02), 2.2, 0.45, (0.9, 0.93, 1.0))
+    black_studio_world(scene, "Studio")
+    add_black_backdrop()
+    product_shot_lights("Edit")
 
 
 def setup_viewport_to_show_textures():
@@ -641,29 +751,28 @@ def setup_viewport_to_show_textures():
 
 def assign_materials(bottle, cap, water, label, droplets, bubbles):
     plastic, plastic_bsdf, _ = new_principled("BottlePlastic")
-    # Clear PET with a very light cool tint (reference: nearly colorless body).
-    set_input(plastic_bsdf, ["Base Color"], (0.78, 0.92, 0.98, 1))
-    set_input(plastic_bsdf, ["Roughness"], 0.018)
+    # Blue-tinted PET like the artifact (cool cyan cast, not colorless).
+    set_input(plastic_bsdf, ["Base Color"], (0.32, 0.62, 0.88, 1))
+    set_input(plastic_bsdf, ["Roughness"], 0.028)
     set_input(plastic_bsdf, ["IOR"], 1.52)
     set_input(plastic_bsdf, ["Transmission Weight", "Transmission"], 1.0)
     set_input(plastic_bsdf, ["Specular IOR Level", "Specular"], 0.5)
     set_input(plastic_bsdf, ["Alpha"], 1.0)
-    set_input(plastic_bsdf, ["Coat Weight"], 0.22)
-    set_input(plastic_bsdf, ["Coat Roughness"], 0.04)
+    set_input(plastic_bsdf, ["Coat Weight"], 0.0)
     set_input(plastic_bsdf, ["Metallic"], 0.0)
     if plastic_bsdf.inputs.get("Thin Wall") is not None:
         plastic_bsdf.inputs["Thin Wall"].default_value = False
     configure_glass_eevee(plastic, WALL_THICK)
-    configure_viewport_color(plastic, (0.7, 0.88, 0.96, 0.22))
+    configure_viewport_color(plastic, (0.4, 0.7, 0.9, 0.22))
     bottle.data.materials.append(plastic)
 
     cap_mat, cap_bsdf, _ = new_principled("CapPlastic")
     set_input(cap_bsdf, ["Base Color"], CAP_BLUE)
-    set_input(cap_bsdf, ["Roughness"], 0.92)
+    set_input(cap_bsdf, ["Roughness"], 0.88)
     set_input(cap_bsdf, ["IOR"], 1.45)
     set_input(cap_bsdf, ["Metallic"], 0.0)
     set_input(cap_bsdf, ["Transmission Weight", "Transmission"], 0.0)
-    set_input(cap_bsdf, ["Specular IOR Level", "Specular"], 0.02)
+    set_input(cap_bsdf, ["Specular IOR Level", "Specular"], 0.04)
     set_input(cap_bsdf, ["Coat Weight"], 0.0)
     configure_opaque_eevee(cap_mat)
     configure_viewport_color(cap_mat, (*CAP_BLUE[:3], 1.0))
@@ -671,55 +780,87 @@ def assign_materials(bottle, cap, water, label, droplets, bubbles):
     cap.color = (*CAP_BLUE[:3], 1.0)
 
     water_mat, water_bsdf, water_out = new_principled("Water")
-    # Clear water; light absorption so the neck free surface still reads.
-    set_input(water_bsdf, ["Base Color"], (0.88, 0.95, 0.98, 1))
-    set_input(water_bsdf, ["Roughness"], 0.006)
+    # Water carries the same cool blue cast as the PET shell.
+    set_input(water_bsdf, ["Base Color"], (0.55, 0.82, 0.95, 1))
+    set_input(water_bsdf, ["Roughness"], 0.01)
     set_input(water_bsdf, ["IOR"], 1.333)
     set_input(water_bsdf, ["Transmission Weight", "Transmission"], 1.0)
-    set_input(water_bsdf, ["Specular IOR Level", "Specular"], 0.8)
+    set_input(water_bsdf, ["Specular IOR Level", "Specular"], 0.45)
     set_input(water_bsdf, ["Alpha"], 1.0)
-    absorb = water_mat.node_tree.nodes.new("ShaderNodeVolumeAbsorption")
-    absorb.inputs["Color"].default_value = (0.55, 0.78, 0.92, 1)
-    absorb.inputs["Density"].default_value = 14.0
-    absorb.location = (0, -260)
-    water_mat.node_tree.links.new(absorb.outputs["Volume"], water_out.inputs["Volume"])
+    nt = water_mat.node_tree
+    absorb = nt.nodes.new("ShaderNodeVolumeAbsorption")
+    absorb.inputs["Color"].default_value = (0.18, 0.48, 0.82, 1)
+    absorb.inputs["Density"].default_value = 9.0
+    absorb.location = (-80, -280)
+    nt.links.new(absorb.outputs["Volume"], water_out.inputs["Volume"])
     configure_glass_eevee(water_mat, 0.03)
-    configure_viewport_color(water_mat, (0.55, 0.78, 0.92, 0.4))
+    configure_viewport_color(water_mat, (0.35, 0.65, 0.88, 0.4))
     water.data.materials.append(water_mat)
 
     drop_mat, drop_bsdf, _ = new_principled("Droplet")
-    set_input(drop_bsdf, ["Base Color"], (0.92, 0.97, 1.0, 1))
-    set_input(drop_bsdf, ["Roughness"], 0.04)
+    set_input(drop_bsdf, ["Base Color"], (0.7, 0.88, 1.0, 1))
+    set_input(drop_bsdf, ["Roughness"], 0.06)
     set_input(drop_bsdf, ["IOR"], 1.333)
     set_input(drop_bsdf, ["Transmission Weight", "Transmission"], 1.0)
+    set_input(drop_bsdf, ["Specular IOR Level", "Specular"], 0.4)
     configure_glass_eevee(drop_mat, 0.001)
-    configure_viewport_color(drop_mat, (0.85, 0.95, 1.0, 0.4))
+    configure_viewport_color(drop_mat, (0.8, 0.92, 1.0, 0.35))
     droplets.data.materials.append(drop_mat)
     bubbles.data.materials.append(drop_mat)
 
-    label_mat, label_bsdf, _ = new_principled("Label")
-    set_input(label_bsdf, ["Base Color"], CREAM)
-    # Semi-gloss wrap like the photo label film (photo already carries condensation).
-    set_input(label_bsdf, ["Roughness"], 0.42)
-    set_input(label_bsdf, ["Specular IOR Level", "Specular"], 0.22)
-    set_input(label_bsdf, ["Transmission Weight", "Transmission"], 0.0)
-    set_input(label_bsdf, ["Alpha"], 1.0)
-    set_input(label_bsdf, ["Coat Weight"], 0.12)
-    set_input(label_bsdf, ["Coat Roughness"], 0.18)
-    # Reload from disk every build so the packed image cannot go stale/cream-only.
+    # Opaque wrap: photo on the outside, dull cream on the inside so looking through
+    # the water shows the back of the label (as in the product shot) — not a white lamp.
+    label_mat = bpy.data.materials.new("Label")
+    label_mat.use_nodes = True
+    nodes = label_mat.node_tree.nodes
+    links = label_mat.node_tree.links
+    nodes.clear()
+    out = nodes.new("ShaderNodeOutputMaterial")
+    out.location = (560, 0)
+    front_bsdf = nodes.new("ShaderNodeBsdfPrincipled")
+    front_bsdf.name = "LabelFront"
+    front_bsdf.location = (200, 120)
+    set_input(front_bsdf, ["Roughness"], 0.62)
+    set_input(front_bsdf, ["Specular IOR Level", "Specular"], 0.06)
+    set_input(front_bsdf, ["Transmission Weight", "Transmission"], 0.0)
+    set_input(front_bsdf, ["Alpha"], 1.0)
+    set_input(front_bsdf, ["Coat Weight"], 0.0)
+    set_input(front_bsdf, ["Metallic"], 0.0)
+    back_bsdf = nodes.new("ShaderNodeBsdfPrincipled")
+    back_bsdf.name = "LabelBack"
+    back_bsdf.location = (200, -200)
+    # Dark matte paper back — avoids a pale lamp when side light wraps inside.
+    set_input(back_bsdf, ["Base Color"], (0.28, 0.27, 0.24, 1))
+    set_input(back_bsdf, ["Roughness"], 0.95)
+    set_input(back_bsdf, ["Specular IOR Level", "Specular"], 0.0)
+    set_input(back_bsdf, ["Transmission Weight", "Transmission"], 0.0)
+    set_input(back_bsdf, ["Metallic"], 0.0)
     if "label.png" in bpy.data.images:
         bpy.data.images.remove(bpy.data.images["label.png"])
     image = bpy.data.images.load(str(LABEL_PATH))
     image.pack()
     image.reload()
-    tex = label_mat.node_tree.nodes.new("ShaderNodeTexImage")
+    tex = nodes.new("ShaderNodeTexImage")
     tex.image = image
     tex.interpolation = "Cubic"
     tex.extension = "CLIP"
-    tex.location = (-360, 40)
-    label_mat.node_tree.links.new(tex.outputs["Color"], label_bsdf.inputs["Base Color"])
+    tex.location = (-420, 160)
+    # Pull cream down slightly so studio key doesn't bleach the wrap to lamp-white.
+    hsv = nodes.new("ShaderNodeHueSaturation")
+    hsv.inputs["Value"].default_value = 0.82
+    hsv.inputs["Saturation"].default_value = 1.1
+    hsv.location = (-120, 140)
+    links.new(tex.outputs["Color"], hsv.inputs["Color"])
+    links.new(hsv.outputs["Color"], front_bsdf.inputs["Base Color"])
+    geom = nodes.new("ShaderNodeNewGeometry")
+    geom.location = (-40, -40)
+    mix = nodes.new("ShaderNodeMixShader")
+    mix.location = (420, 0)
+    links.new(geom.outputs["Backfacing"], mix.inputs["Fac"])
+    links.new(front_bsdf.outputs["BSDF"], mix.inputs[1])
+    links.new(back_bsdf.outputs["BSDF"], mix.inputs[2])
+    links.new(mix.outputs["Shader"], out.inputs["Surface"])
     configure_opaque_eevee(label_mat)
-    # Solid-mode stand-in: navy-ish so it doesn't look like a blank white wrap.
     configure_viewport_color(label_mat, (0.55, 0.62, 0.78, 1.0))
     label.data.materials.append(label_mat)
     label.color = (0.55, 0.62, 0.78, 1.0)
@@ -733,64 +874,77 @@ def tris(obj):
     return count
 
 
-def render_preview():
+def prepare_preview_rig():
+    """Install the Cycles product-shot rig into the .blend (rendered in a second Blender pass)."""
     scene = bpy.context.scene
-    engines = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items]
-    scene.render.engine = "CYCLES" if "CYCLES" in engines else engines[0]
-    scene.cycles.device = "CPU"
-    scene.cycles.samples = 64
-    scene.cycles.use_denoising = True
-    scene.cycles.transmission_bounces = 12
-    scene.cycles.transparent_max_bounces = 12
-    scene.cycles.glossy_bounces = 6
-    scene.render.resolution_x = 720
-    scene.render.resolution_y = 960
-    scene.render.resolution_percentage = 100
-    scene.render.film_transparent = False
-    scene.render.filepath = str(PREVIEW_PATH)
+    black_studio_world(scene, "PreviewStudio")
+    if "Backdrop" not in bpy.data.objects:
+        add_black_backdrop()
 
-    world = bpy.data.worlds.new("Studio")
-    scene.world = world
-    world.use_nodes = True
-    background = world.node_tree.nodes["Background"]
-    # Light studio so transmission reads as clear plastic instead of a black mirror.
-    background.inputs[0].default_value = (0.62, 0.66, 0.70, 1)
-    background.inputs[1].default_value = 0.7
+    # Drop prior Prev* lights/softboxes first (name prefix must NOT match ShotCamera).
+    for obj in list(bpy.data.objects):
+        if obj.name.startswith("Prev"):
+            bpy.data.objects.remove(obj, do_unlink=True)
+    product_shot_lights("Prev")
 
-    cam_data = bpy.data.cameras.new("Preview")
-    cam_data.type = "ORTHO"
-    cam_data.ortho_scale = 0.24
-    camera = bpy.data.objects.new("PreviewCamera", cam_data)
-    link_object(camera)
-    camera.location = (0.16, -0.55, 0.112)
-    direction = Vector((0.0, 0.0, 0.10)) - camera.location
+    # ShotCamera — deliberately not prefixed "Prev" (that prefix is cleared above).
+    if "ShotCamera" in bpy.data.objects:
+        bpy.data.objects.remove(bpy.data.objects["ShotCamera"], do_unlink=True)
+    if "ShotCamera" in bpy.data.cameras:
+        bpy.data.cameras.remove(bpy.data.cameras["ShotCamera"])
+    cam_data = bpy.data.cameras.new("ShotCamera")
+    cam_data.type = "PERSP"
+    cam_data.lens = 90
+    camera = bpy.data.objects.new("ShotCamera", cam_data)
+    bpy.context.scene.collection.objects.link(camera)
+    camera.location = (0.04, -0.55, 0.100)
+    direction = Vector((0.0, 0.0, 0.100)) - camera.location
     camera.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
     scene.camera = camera
 
-    def area(name, location, energy, size, color):
-        light_data = bpy.data.lights.new(name, "AREA")
-        light_data.energy = energy
-        light_data.size = size
-        light_data.color = color
-        light = bpy.data.objects.new(name, light_data)
-        link_object(light)
-        light.location = location
-        aim = Vector((0.0, 0.0, 0.1)) - Vector(location)
-        light.rotation_euler = aim.to_track_quat("-Z", "Y").to_euler()
 
-    # Keep energies modest: hot lights blow the opaque navy Cap to white.
-    area("Key", (-0.16, -0.28, 0.24), 6.0, 0.22, (1, 1, 1))
-    area("Fill", (0.22, -0.22, 0.08), 3.5, 0.30, (0.85, 0.92, 1))
-    area("Rim", (0.05, 0.26, 0.16), 4.0, 0.18, (1, 1, 1))
-    # Backlight so the water volume and meniscus show through the shell.
-    area("Back", (0.0, 0.35, 0.12), 5.0, 0.25, (0.9, 0.95, 1.0))
+def render_saved_preview():
+    """
+    Second Blender pass: open the saved .blend and render the product shot.
+    In-session renders during the build miss emissive softbox lighting (body goes black).
+    """
+    scene = bpy.context.scene
+    for obj in list(bpy.data.objects):
+        if obj.type == "LIGHT" or "Box" in obj.name:
+            obj.hide_render = True
+    for obj in list(bpy.data.objects):
+        if obj.name.startswith("Prev") or obj.name in ("ShotCamera", "Backdrop"):
+            obj.hide_render = False
+    for obj in bpy.data.objects:
+        if obj.name.startswith("PrevBox"):
+            obj.visible_diffuse = False
+            obj.visible_glossy = True
+            obj.visible_transmission = True
+            obj.visible_camera = False
+            obj.visible_shadow = False
 
-    # AgX + hot lights wash the cap; Standard + modest exposure keeps navy readable.
-    scene.view_settings.view_transform = "Standard"
-    scene.view_settings.look = "None"
-    scene.view_settings.exposure = -0.35
-    scene.view_settings.gamma = 1.0
+    scene.world = bpy.data.worlds["PreviewStudio"]
+    scene.camera = bpy.data.objects["ShotCamera"]
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = 128
+    scene.cycles.use_denoising = True
+    scene.cycles.caustics_refractive = True
+    scene.cycles.caustics_reflective = True
+    scene.cycles.sample_clamp_indirect = 0.0
+    scene.render.resolution_x = 720
+    scene.render.resolution_y = 960
+    scene.view_settings.view_transform = "AgX"
+    scene.view_settings.exposure = -0.1
+    scene.render.filepath = str(PREVIEW_PATH)
     scene.render.image_settings.file_format = "PNG"
+    # Avoid Blender 5 empty compositor group producing a stale/black plate.
+    if getattr(scene, "compositing_node_group", None) is not None:
+        scene.compositing_node_group = None
+    try:
+        scene.use_nodes = False
+    except Exception:
+        pass
     bpy.ops.render.render(write_still=True)
     print(f"preview {PREVIEW_PATH}")
 
@@ -834,11 +988,13 @@ def main():
     print(f"  {'total':10} {total}")
 
     ROOT.mkdir(parents=True, exist_ok=True)
-    # Game export first (meshes only; no edit light).
-    edit_lights = ("EditKey", "EditFill", "EditRim", "EditKick")
-    for light_name in edit_lights:
-        if light_name in bpy.data.objects:
-            bpy.data.objects[light_name].hide_render = True
+    # Game export first (meshes only; no lights / softboxes / backdrop).
+    hide_for_export = []
+    for obj in bpy.data.objects:
+        if obj.type == "LIGHT" or any(k in obj.name for k in ("Backdrop", "BoxL", "BoxR", "BoxF")):
+            hide_for_export.append(obj)
+            obj.hide_render = True
+            obj.hide_viewport = True
     bpy.ops.export_scene.gltf(
         filepath=str(GLB_PATH),
         export_format="GLB",
@@ -852,23 +1008,35 @@ def main():
         use_visible=True,
     )
     print(f"wrote {GLB_PATH}")
-    for light_name in edit_lights:
-        if light_name in bpy.data.objects:
-            bpy.data.objects[light_name].hide_render = False
+    for obj in hide_for_export:
+        obj.hide_render = False
+        obj.hide_viewport = False
 
-    # Flat preview is optional; the .blend is the source of truth.
-    if os.environ.get("WOE_RENDER_PREVIEW") == "1":
-        try:
-            render_preview()
-        except Exception:
-            traceback.print_exc()
-    elif PREVIEW_PATH.exists():
-        PREVIEW_PATH.unlink()
-        print(f"removed {PREVIEW_PATH} (set WOE_RENDER_PREVIEW=1 to regenerate)")
+    # Install the product-shot rig into the .blend (edit lights stay for Material Preview).
+    prepare_preview_rig()
+    # Leave the file open with edit lights visible; preview pass hides them at render time.
+    for obj in bpy.data.objects:
+        if obj.name.startswith("Prev"):
+            obj.hide_viewport = True
+            obj.hide_render = True
+        elif obj.name.startswith("Edit"):
+            obj.hide_viewport = False
+            obj.hide_render = False
 
     setup_viewport_to_show_textures()
     bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_PATH))
     print(f"wrote {BLEND_PATH}")
+
+    if os.environ.get("WOE_RENDER_PREVIEW") == "1":
+        # Separate tiny script — calling render from make_water_bottle.py itself
+        # was producing a crushed-dark plate even with softboxes unhidden.
+        preview_script = Path(__file__).resolve().parent / "render_preview_pass.py"
+        cmd = [bpy.app.binary_path, "--background", str(BLEND_PATH), "--python", str(preview_script)]
+        print("preview pass:", " ".join(cmd))
+        subprocess.check_call(cmd)
+    elif PREVIEW_PATH.exists():
+        PREVIEW_PATH.unlink()
+        print(f"removed {PREVIEW_PATH} (set WOE_RENDER_PREVIEW=1 to regenerate)")
 
 
 if __name__ == "__main__":
