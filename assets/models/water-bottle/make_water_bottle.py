@@ -41,8 +41,9 @@ WALL_THICK = 0.0007
 SEGMENTS = 80  # divisible by 5 so the petaloid base repeats evenly
 
 NAVY = (16 / 255, 52 / 255, 110 / 255, 1)
-# Match the reference photo: opaque blue screw cap, separate Cap mesh.
-CAP_BLUE = (30 / 255, 90 / 255, 168 / 255, 1)
+# Match the reference photo: opaque navy-blue screw cap, separate Cap mesh.
+# Keep this darker than a washed studio highlight or the preview reads as white.
+CAP_BLUE = (12 / 255, 48 / 255, 120 / 255, 1)
 CREAM = (0.96, 0.94, 0.90, 1)
 # Keep the wrap outside the solidified bottle wall (outer ~BODY_R after solidify).
 LABEL_RADIUS = BODY_R + 0.0018
@@ -544,11 +545,11 @@ def assign_materials(bottle, cap, water, label, droplets, bubbles):
 
     cap_mat, cap_bsdf, _ = new_principled("CapPlastic")
     set_input(cap_bsdf, ["Base Color"], CAP_BLUE)
-    set_input(cap_bsdf, ["Roughness"], 0.42)
+    set_input(cap_bsdf, ["Roughness"], 0.55)
     set_input(cap_bsdf, ["IOR"], 1.45)
     set_input(cap_bsdf, ["Metallic"], 0.0)
     set_input(cap_bsdf, ["Transmission Weight", "Transmission"], 0.0)
-    set_input(cap_bsdf, ["Specular IOR Level", "Specular"], 0.35)
+    set_input(cap_bsdf, ["Specular IOR Level", "Specular"], 0.22)
     cap.data.materials.append(cap_mat)
 
     water_mat, water_bsdf, water_out = new_principled("Water")
