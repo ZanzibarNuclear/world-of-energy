@@ -654,19 +654,27 @@ def assign_materials(bottle, cap, water, label, droplets, bubbles):
 
     label_mat, label_bsdf, _ = new_principled("Label")
     set_input(label_bsdf, ["Base Color"], CREAM)
-    set_input(label_bsdf, ["Roughness"], 0.62)
-    set_input(label_bsdf, ["Specular IOR Level", "Specular"], 0.2)
+    set_input(label_bsdf, ["Roughness"], 0.55)
+    set_input(label_bsdf, ["Specular IOR Level", "Specular"], 0.15)
     set_input(label_bsdf, ["Transmission Weight", "Transmission"], 0.0)
     set_input(label_bsdf, ["Alpha"], 1.0)
+    # Reload from disk every build so the packed image cannot go stale/cream-only.
+    if "label.png" in bpy.data.images:
+        bpy.data.images.remove(bpy.data.images["label.png"])
     image = bpy.data.images.load(str(LABEL_PATH))
     image.pack()
+    image.reload()
     tex = label_mat.node_tree.nodes.new("ShaderNodeTexImage")
     tex.image = image
+    tex.interpolation = "Cubic"
+    tex.extension = "CLIP"
     tex.location = (-360, 40)
     label_mat.node_tree.links.new(tex.outputs["Color"], label_bsdf.inputs["Base Color"])
     configure_opaque_eevee(label_mat)
-    configure_viewport_color(label_mat, (*CREAM[:3], 1.0))
+    # Solid-mode stand-in: navy-ish so it doesn't look like a blank white wrap.
+    configure_viewport_color(label_mat, (0.55, 0.62, 0.78, 1.0))
     label.data.materials.append(label_mat)
+    label.color = (0.55, 0.62, 0.78, 1.0)
 
 
 def tris(obj):
