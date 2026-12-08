@@ -643,12 +643,18 @@ def render_preview():
         aim = Vector((0.0, 0.0, 0.1)) - Vector(location)
         light.rotation_euler = aim.to_track_quat("-Z", "Y").to_euler()
 
-    area("Key", (-0.16, -0.28, 0.24), 22, 0.22, (1, 1, 1))
-    area("Fill", (0.22, -0.22, 0.08), 12, 0.30, (0.85, 0.92, 1))
-    area("Rim", (0.05, 0.26, 0.16), 18, 0.18, (1, 1, 1))
+    # Keep energies modest: hot lights blow the opaque navy Cap to white.
+    area("Key", (-0.16, -0.28, 0.24), 6.0, 0.22, (1, 1, 1))
+    area("Fill", (0.22, -0.22, 0.08), 3.5, 0.30, (0.85, 0.92, 1))
+    area("Rim", (0.05, 0.26, 0.16), 4.0, 0.18, (1, 1, 1))
     # Backlight so the water volume and meniscus show through the shell.
-    area("Back", (0.0, 0.35, 0.12), 24, 0.25, (0.9, 0.95, 1.0))
+    area("Back", (0.0, 0.35, 0.12), 5.0, 0.25, (0.9, 0.95, 1.0))
 
+    # AgX + hot lights wash the cap; Standard + modest exposure keeps navy readable.
+    scene.view_settings.view_transform = "Standard"
+    scene.view_settings.look = "None"
+    scene.view_settings.exposure = -0.35
+    scene.view_settings.gamma = 1.0
     scene.render.image_settings.file_format = "PNG"
     bpy.ops.render.render(write_still=True)
     print(f"preview {PREVIEW_PATH}")
