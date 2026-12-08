@@ -40,7 +40,8 @@ CAP_TOP = 0.1980
 LIP_Z = 0.1835
 LABEL_Z0 = 0.090
 LABEL_Z1 = 0.146
-WATER_Z = 0.175
+# Free surface a little below the cap, in the clear shoulder/neck (matches reference).
+WATER_Z = 0.169
 WALL_THICK = 0.0007
 SEGMENTS = 80  # divisible by 5 so the petaloid base repeats evenly
 
@@ -324,23 +325,26 @@ def build_water():
     bm = bmesh.new()
 
     def radius_at(z):
+        # Stay just inside the bottle wall so the free surface reads clearly.
         if z <= 0.030:
-            return (BODY_R - 0.0032) * (z - 0.014) / (0.030 - 0.014)
+            return (BODY_R - 0.0024) * (z - 0.014) / (0.030 - 0.014)
         if z < 0.150:
-            return BODY_R - 0.0032
+            return BODY_R - 0.0024
         if z < 0.170:
             t = (z - 0.150) / 0.020
             s = t * t * (3 - 2 * t)
-            return (BODY_R - 0.0032) + (0.0092 - (BODY_R - 0.0032)) * s
-        return 0.0092
+            return (BODY_R - 0.0024) + ((wall_radius(z) - 0.0016) - (BODY_R - 0.0024)) * s
+        return max(0.0085, wall_radius(z) - 0.0016)
+
+    surface_r = radius_at(WATER_Z)
 
     zs = [0.020, 0.030]
     z = 0.030
     while z < 0.150 - 1e-6:
         z = min(0.150, z + 0.012)
         zs.append(z)
-    for i in range(1, 8):
-        zs.append(0.150 + (WATER_Z - 0.150) * i / 7)
+    for i in range(1, 10):
+        zs.append(0.150 + (WATER_Z - 0.150) * i / 9)
 
     rings = []
     center = bm.verts.new((0.0, 0.0, 0.016))
@@ -354,14 +358,14 @@ def build_water():
         add_quads(bm, rings[-1], verts)
         rings.append(verts)
 
-    # Concave meniscus: the water climbs the wall and dips in the middle.
+    # Concave meniscus: climbs the wall, dips in the middle — visible under the cap.
     lip = rings[-1]
     meniscus = []
-    steps = 5
+    steps = 6
     for s in range(1, steps + 1):
         t = s / steps
-        radius = 0.0092 * (1 - t)
-        dip = 0.0022 * (t ** 2)
+        radius = surface_r * (1 - t)
+        dip = 0.0030 * (t ** 1.6)
         verts = []
         for i in range(segments):
             theta = math.tau * i / segments + math.pi / segments
@@ -374,10 +378,10 @@ def build_water():
         add_quads(bm, lip, verts)
         lip = verts
         meniscus = verts
-    cap = bm.verts.new((0.0, 0.0, WATER_Z - 0.0022))
+    top = bm.verts.new((0.0, 0.0, WATER_Z - 0.0030))
     for i in range(segments):
         j = (i + 1) % segments
-        bm.faces.new((meniscus[i], meniscus[j], cap))
+        bm.faces.new((meniscus[i], meniscus[j], top))
 
     obj = mesh_from_bmesh("Water", bm)
     outward_normals(obj)
@@ -617,16 +621,16 @@ def assign_materials(bottle, cap, water, label, droplets, bubbles):
     cap.color = (*CAP_BLUE[:3], 1.0)
 
     water_mat, water_bsdf, water_out = new_principled("Water")
-    # Slight tint + absorption so the free surface / meniscus stays visible.
-    set_input(water_bsdf, ["Base Color"], (0.72, 0.88, 0.96, 1))
-    set_input(water_bsdf, ["Roughness"], 0.01)
+    # Clear water with enough absorption that the free surface under the cap reads.
+    set_input(water_bsdf, ["Base Color"], (0.78, 0.9, 0.96, 1))
+    set_input(water_bsdf, ["Roughness"], 0.008)
     set_input(water_bsdf, ["IOR"], 1.333)
     set_input(water_bsdf, ["Transmission Weight", "Transmission"], 1.0)
-    set_input(water_bsdf, ["Specular IOR Level", "Specular"], 0.65)
+    set_input(water_bsdf, ["Specular IOR Level", "Specular"], 0.75)
     set_input(water_bsdf, ["Alpha"], 1.0)
     absorb = water_mat.node_tree.nodes.new("ShaderNodeVolumeAbsorption")
-    absorb.inputs["Color"].default_value = (0.45, 0.72, 0.92, 1)
-    absorb.inputs["Density"].default_value = 18.0
+    absorb.inputs["Color"].default_value = (0.4, 0.68, 0.9, 1)
+    absorb.inputs["Density"].default_value = 22.0
     absorb.location = (0, -260)
     water_mat.node_tree.links.new(absorb.outputs["Volume"], water_out.inputs["Volume"])
     configure_glass_eevee(water_mat, 0.03)

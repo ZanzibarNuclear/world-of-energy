@@ -1,149 +1,91 @@
-"""Draw the Bubbling Spring wrap label.
+"""Build the Bubbling Spring wrap label from the photo reference.
 
-The image is the full circumference. The emblem sits in the center, which
-the bottle mesh maps to the front. Pillow's top-left origin matches Blender's
-UV v=1 at the top of the image, so the top band is the top of the label.
+The wrap is the full circumference. The front panel is cropped from
+reference.png so the artwork matches the real bottle. Pillow's top-left
+origin matches Blender UV v=1 at the top of the image.
 """
 
-import math
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageEnhance, ImageOps
 
 WIDTH, HEIGHT = 4096, 1168
+ROOT = Path(__file__).resolve().parent
+REFERENCE = ROOT / "reference.png"
 
-FONT_CANDIDATES = [
-    "/usr/share/fonts/noto/NotoSerif-Bold.ttf",
-    "/System/Library/Fonts/Supplemental/Times New Roman Bold.ttf",
-    "/System/Library/Fonts/Supplemental/Times New Roman.ttf",
-    "/System/Library/Fonts/Supplemental/Georgia Bold.ttf",
-    "/System/Library/Fonts/Supplemental/Georgia.ttf",
-    "/Library/Fonts/Arial Unicode.ttf",
-]
+# Front panel width as a fraction of the wrap (centered on u=0.5).
+FRONT_FRAC = 0.40
 
+# Crop of the front label face inside reference.png (fractions of W/H).
+# Includes mountains through the droplet emblem.
+REF_CROP = (0.325, 0.392, 0.675, 0.598)
 
-def pick_font():
-    for path in FONT_CANDIDATES:
-        if Path(path).exists():
-            return path
-    raise FileNotFoundError("No serif font found for the label texture.")
-
-
-FONT = pick_font()
-
-CREAM = (244, 238, 228)
 NAVY = (16, 48, 102)
-NAVY_DEEP = (8, 28, 64)
-GOLD = (186, 164, 126)
-MOUNTAIN = (24, 64, 124)
-SNOW = (232, 240, 247)
-DROP = (110, 190, 220)
-DROP_DEEP = (32, 98, 160)
+SILVER = (168, 176, 186)
+
+
+def sample_cream(panel: Image.Image) -> tuple[int, int, int]:
+    """Average a quiet corner of the photo panel for the wrap fill."""
+    w, h = panel.size
+    patch = panel.crop((int(w * 0.06), int(h * 0.06), int(w * 0.16), int(h * 0.18)))
+    pixels = list(patch.get_flattened_data())
+    # RGB triplets flattened: R0,G0,B0,R1,...
+    n = max(1, len(pixels) // 3)
+    return tuple(sum(pixels[i::3]) // n for i in range(3))
+
+
+def extract_front_panel(reference: Path) -> Image.Image:
+    photo = Image.open(reference).convert("RGB")
+    w, h = photo.size
+    l, t, r, b = REF_CROP
+    panel = photo.crop((int(w * l), int(h * t), int(w * r), int(h * b)))
+    panel = ImageOps.autocontrast(panel, cutoff=0.3)
+    panel = ImageEnhance.Color(panel).enhance(1.08)
+    panel = ImageEnhance.Sharpness(panel).enhance(1.2)
+    return panel
+
+
+def draw_bands(draw: ImageDraw.ImageDraw) -> tuple[int, int]:
+    band = 64
+    draw.rectangle((0, 0, WIDTH, band), fill=NAVY)
+    draw.rectangle((0, HEIGHT - band, WIDTH, HEIGHT), fill=NAVY)
+    draw.rectangle((0, band, WIDTH, band + 10), fill=SILVER)
+    draw.rectangle((0, HEIGHT - band - 10, WIDTH, HEIGHT - band), fill=SILVER)
+    draw.rectangle((0, band + 10, WIDTH, band + 16), fill=NAVY)
+    draw.rectangle((0, HEIGHT - band - 16, WIDTH, HEIGHT - band - 10), fill=NAVY)
+    return band + 18, HEIGHT - band - 18
 
 
 def main():
-    path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).with_name("textures") / "label.png"
-    image = Image.new("RGB", (WIDTH, HEIGHT), CREAM)
+    path = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "textures" / "label.png"
+    if not REFERENCE.exists():
+        raise FileNotFoundError(f"Missing photo reference: {REFERENCE}")
+
+    front = extract_front_panel(REFERENCE)
+    cream = sample_cream(front)
+
+    image = Image.new("RGB", (WIDTH, HEIGHT), cream)
     draw = ImageDraw.Draw(image)
-    cx = WIDTH // 2
+    inner_top, inner_bottom = draw_bands(draw)
 
-    band = 58
-    draw.rectangle((0, 0, WIDTH, band), fill=NAVY)
-    draw.rectangle((0, HEIGHT - band, WIDTH, HEIGHT), fill=NAVY)
-    draw.rectangle((0, band, WIDTH, band + 12), fill=GOLD)
-    draw.rectangle((0, HEIGHT - band - 12, WIDTH, HEIGHT - band), fill=GOLD)
-    draw.rectangle((0, band + 12, WIDTH, band + 18), fill=NAVY)
-    draw.rectangle((0, HEIGHT - band - 18, WIDTH, HEIGHT - band - 12), fill=NAVY)
+    target_h = inner_bottom - inner_top
+    front_slot_w = int(WIDTH * FRONT_FRAC)
+    aspect = front.width / max(1, front.height)
+    fitted_h = target_h
+    fitted_w = int(fitted_h * aspect)
+    if fitted_w > front_slot_w:
+        fitted_w = front_slot_w
+        fitted_h = int(fitted_w / aspect)
+    front = front.resize((fitted_w, fitted_h), Image.Resampling.LANCZOS)
 
-    left, right = cx - 900, cx + 900
-    top, bottom = 96, HEIGHT - 96
-    draw.rounded_rectangle((left, top, right, bottom), radius=36, outline=NAVY, width=12)
-    draw.rounded_rectangle((left + 22, top + 22, right - 22, bottom - 22), radius=24, outline=GOLD, width=5)
-
-    title = ImageFont.truetype(FONT, 156)
-    spring = ImageFont.truetype(FONT, 176)
-    small = ImageFont.truetype(FONT, 64)
-
-    def centered(text, y, font, fill, at=cx):
-        box = draw.textbbox((0, 0), text, font=font)
-        draw.text((at - (box[2] - box[0]) / 2, y), text, font=font, fill=fill)
-
-    # Arch, then the range, clipped so it stays inside the frame.
-    draw.arc((cx - 440, 128, cx + 440, 460), 206, 334, fill=NAVY, width=7)
-    peaks = [
-        (cx - 370, 400),
-        (cx - 310, 290),
-        (cx - 245, 340),
-        (cx - 160, 225),
-        (cx - 50, 180),
-        (cx + 28, 245),
-        (cx + 118, 190),
-        (cx + 200, 305),
-        (cx + 280, 255),
-        (cx + 370, 400),
-    ]
-    draw.polygon(peaks, fill=MOUNTAIN)
-    ridge = [
-        (cx - 340, 345),
-        (cx - 310, 290),
-        (cx - 275, 322),
-        (cx - 160, 225),
-        (cx - 105, 275),
-        (cx - 50, 180),
-        (cx - 8, 235),
-        (cx + 65, 208),
-        (cx + 118, 190),
-        (cx + 165, 248),
-        (cx + 215, 292),
-    ]
-    draw.line(ridge, fill=SNOW, width=8, joint="curve")
-
-    centered("Bubbling", 430, title, NAVY_DEEP)
-    centered("Spring", 600, spring, NAVY)
-
-    def wave(y, amplitude, color, width):
-        left_pts = []
-        right_pts = []
-        for i in range(70):
-            t = i / 69
-            envelope = math.sin(math.pi * t) ** 0.8
-            yy = y + math.sin(t * math.tau * 2.0) * amplitude * envelope
-            left_pts.append((cx - 30 - t * 430, yy))
-            right_pts.append((cx + 30 + t * 430, yy))
-        draw.line(left_pts, fill=color, width=width, joint="curve")
-        draw.line(right_pts, fill=color, width=width, joint="curve")
-
-    wave(820, 15, NAVY, 7)
-    wave(842, 11, GOLD, 4)
-
-    circle_y = 955
-    radius = 58
-    draw.ellipse((cx - radius, circle_y - radius, cx + radius, circle_y + radius), outline=NAVY, width=6)
-    drop = [
-        (cx, circle_y - 40),
-        (cx + 22, circle_y - 2),
-        (cx + 20, circle_y + 18),
-        (cx, circle_y + 32),
-        (cx - 20, circle_y + 18),
-        (cx - 22, circle_y - 2),
-    ]
-    draw.polygon(drop, fill=DROP, outline=DROP_DEEP)
-    draw.ellipse((cx - 8, circle_y, cx + 6, circle_y + 14), fill=(226, 244, 250))
-    for bx, by, br in (
-        (cx - 130, circle_y - 16, 9),
-        (cx + 138, circle_y + 6, 12),
-        (cx + 104, circle_y - 30, 6),
-        (cx - 168, circle_y + 18, 5),
-    ):
-        draw.ellipse((bx - br, by - br, bx + br, by + br), outline=NAVY, width=3)
-
-    # A small wordmark on the side, clear of the back seam at u=0.
-    centered("Bubbling Spring", HEIGHT // 2 - 36, small, NAVY, at=int(WIDTH * 0.17))
+    x0 = (WIDTH - fitted_w) // 2
+    y0 = inner_top + (target_h - fitted_h) // 2
+    image.paste(front, (x0, y0))
 
     path.parent.mkdir(parents=True, exist_ok=True)
     image.save(path, "PNG")
-    print(f"label {path} {WIDTH}x{HEIGHT}")
+    print(f"label {path} {WIDTH}x{HEIGHT} front={fitted_w}x{fitted_h} from {REFERENCE.name}")
 
 
 if __name__ == "__main__":
