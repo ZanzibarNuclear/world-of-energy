@@ -2,6 +2,8 @@
 
 Placeholder flat-top hex atlas for learning the Godot 4 TileSet pipeline. Not final art.
 
+Base terrain only — solid fills matching the Part I outdoor map legend. Trees, boulders, roads, streams, fences, and buildings are **not** baked in; those belong on later overlay layers.
+
 ## File
 
 - `hex-terrain-tilesheet.png` — RGBA, sRGB, transparent outside each hex silhouette
@@ -13,23 +15,26 @@ Placeholder flat-top hex atlas for learning the Godot 4 TileSet pipeline. Not fi
 | --- | --- |
 | Orientation | **Flat-top** |
 | Cell size (bounding box) | **96 × 84** px |
-| Atlas layout | 3 columns × 2 rows (288 × 168) |
+| Atlas layout | 3 columns × 1 row (288 × 84) |
 | Padding | None between cells — each tile occupies a full 96×84 grid slot |
 
 For a regular flat-top hex, width `W = 96` ⇒ radius `R = 48`, height `√3 · R ≈ 83.14`, rounded up to a **84**-tall cell so Godot auto-create tiles lines up on an integer grid.
 
-## Tile order (left → right, top → bottom)
+## Tile order (left → right)
 
-| Index | Grid | Name | Notes |
+| Index | Grid | Name | Fill |
 | --- | --- | --- | --- |
-| 0 | (0, 0) | Forest | Opaque base — medium green + conifer clusters |
-| 1 | (1, 0) | Clearing | Opaque base — light yellow-green |
-| 2 | (2, 0) | Gorge | Opaque base — tan rock + stream cut |
-| 3 | (0, 1) | Road | Overlay — vertical grey band, transparent ground |
-| 4 | (1, 1) | Stream | Overlay — blue path + flow chevrons |
-| 5 | (2, 1) | Fence | Overlay — dashed cream posts |
+| 0 | (0, 0) | Forest | `#5a7d5a` |
+| 1 | (1, 0) | Clearing | `#95ad75` |
+| 2 | (2, 0) | Rocky Gorge | `#9d947e` |
 
-Row 0 = terrain bases. Row 1 = overlay-friendly cells for a second TileMap layer (or painted features).
+Colors sampled from Part I outdoor map legend swatches (`part-i-outdoor` refs).
+
+## Layering (planned; not in this sheet)
+
+1. **Base** — these three solid terrain tiles (this atlas).
+2. **Overlays later** — paths / roads / streams / fences on a separate layer.
+3. **Props later** — trees, boulders, buildings as separate sprites or overlay tiles.
 
 ## Godot TileSet tip
 
@@ -39,7 +44,4 @@ Row 0 = terrain bases. Row 1 = overlay-friendly cells for a second TileMap layer
    - **Tile Shape:** Hexagon
    - **Tile Offset Axis:** **Vertical** (flat-top / “pointy sides”)
    - **Tile Size:** `96 × 84`
-4. Use **Create Tiles Automatically** (or paint regions) — cells are grid-aligned so auto-create should pick all six.
-5. Put bases on one TileMap layer and road / stream / fence overlays on another so overlays sit on transparent ground.
-
-West Slope reference map (project media): flat-top terrain colors and linear features inspired this sheet’s programmer-art look.
+4. Use **Create Tiles Automatically** (or paint regions) — cells are grid-aligned so auto-create should pick all three.
