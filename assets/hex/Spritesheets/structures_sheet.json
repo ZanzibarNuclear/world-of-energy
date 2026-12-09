@@ -1,0 +1,58 @@
+{
+  "image": "structures_sheet.png",
+  "orientation": "flat-top",
+  "frame_width": 40,
+  "frame_height": 32,
+  "columns": 3,
+  "rows": 2,
+  "frames": [
+    {
+      "name": "shack",
+      "filename": "shack.png",
+      "x": 0,
+      "y": 0,
+      "width": 40,
+      "height": 32
+    },
+    {
+      "name": "building_l",
+      "filename": "building_l.png",
+      "x": 40,
+      "y": 0,
+      "width": 40,
+      "height": 32
+    },
+    {
+      "name": "bridge",
+      "filename": "bridge.png",
+      "x": 80,
+      "y": 0,
+      "width": 40,
+      "height": 32
+    },
+    {
+      "name": "ford",
+      "filename": "ford.png",
+      "x": 0,
+      "y": 32,
+      "width": 40,
+      "height": 32
+    },
+    {
+      "name": "gate_closed",
+      "filename": "gate_closed.png",
+      "x": 40,
+      "y": 32,
+      "width": 40,
+      "height": 32
+    },
+    {
+      "name": "gate_open",
+      "filename": "gate_open.png",
+      "x": 80,
+      "y": 32,
+      "width": 40,
+      "height": 32
+    }
+  ]
+}

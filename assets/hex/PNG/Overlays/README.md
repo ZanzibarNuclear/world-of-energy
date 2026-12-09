@@ -1,7 +1,13 @@
-# Overlays (stub)
+# Overlays
 
-Placeholder folder for **road, stream, fence, driveway** (and similar linear features).
+Hex-cell (**96×84** flat-top) transparent overlays for a TileMap layer. Regenerate via `../../make_pack.py`.
 
-- Transparent hex cells or clipped strokes for a second TileMap / overlay layer.
-- Same flat-top **96×84** cell size as terrain when using hex-shaped overlays.
-- Empty for now — was briefly on an early atlas row, then deferred.
+| File | Role |
+| --- | --- |
+| `road_ns.png` | Vertical road |
+| `road_diag.png` | NW–SE road |
+| `driveway.png` | Thinner driveway branch |
+| `stream_diag.png` | Diagonal stream + flow marks |
+| `stream_ns.png` | Near-vertical stream |
+| `fence.png` | Dashed fence |
+| `fence_break.png` | Fence with hole / break marker |

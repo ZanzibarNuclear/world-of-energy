@@ -1,13 +1,8 @@
 #!/usr/bin/env python3
-"""Generate WoE flat-top hex pack assets (Kenney-style layout, Part I palette).
+"""Generate WoE flat-top hex pack (Kenney-style layout, Part I outdoor style).
 
-Writes:
-  PNG/Terrain/{forest,clearing,rocky_gorge}.png
-  Spritesheets/terrain_sheet.png
-  Spritesheets/terrain_sheet.json
-  Spritesheets/terrain_sheet.md
-
-Regenerate from assets/hex/:  python3 make_pack.py
+Writes Terrain / Decor / Structures / Overlays loose PNGs plus Spritesheets.
+Regenerate:  cd assets/hex && python3 make_pack.py
 """
 
 from __future__ import annotations
@@ -20,34 +15,57 @@ from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent
 TERRAIN_DIR = ROOT / "PNG" / "Terrain"
+DECOR_DIR = ROOT / "PNG" / "Decor"
+STRUCT_DIR = ROOT / "PNG" / "Structures"
+OVERLAY_DIR = ROOT / "PNG" / "Overlays"
 SHEET_DIR = ROOT / "Spritesheets"
 
-# Flat-top regular hex: width = 2R, height = √3 · R
 CELL_W = 96
-CELL_H = 84  # round(√3 * 48) ≈ 83.14 → 84 bounding box
-HEX_R = CELL_W / 2.0  # 48
+CELL_H = 84
+HEX_R = CELL_W / 2.0
 
-# Part I outdoor map legend swatches
-TILES: list[tuple[str, tuple[int, int, int]]] = [
-    ("forest", (0x5A, 0x7D, 0x5A)),  # #5a7d5a
-    ("clearing", (0x95, 0xAD, 0x75)),  # #95ad75
-    ("rocky_gorge", (0x9D, 0x94, 0x7E)),  # #9d947e
+# Part I outdoor palette (legend + map samples)
+FOREST = (0x5A, 0x7D, 0x5A)
+CLEARING = (0x95, 0xAD, 0x75)
+ROCKY_GORGE = (0x9D, 0x94, 0x7E)
+TREE = (0x3B, 0x5D, 0x3D)
+TREE_DARK = (0x2A, 0x44, 0x2C)
+TRUNK = (0x5A, 0x42, 0x2E)
+ROCK = (0x8A, 0x7E, 0x6C)
+ROCK_DARK = (0x6E, 0x64, 0x56)
+STREAM = (0x5B, 0x8D, 0xC7)
+STREAM_LIGHT = (0x8A, 0xB4, 0xD8)
+ROAD = (0x6C, 0x6F, 0x75)
+DRIVEWAY = (0x8A, 0x7A, 0x62)
+FENCE = (0xE8, 0xE2, 0xC8)
+BUILDING = (0x89, 0x84, 0x79)
+BUILDING_ROOF = (0x6A, 0x66, 0x5C)
+GATE = (0x6A, 0x4A, 0x2E)
+BRIDGE = (0x6A, 0x4A, 0x2E)
+
+TERRAIN: list[tuple[str, tuple[int, int, int]]] = [
+    ("forest", FOREST),
+    ("clearing", CLEARING),
+    ("rocky_gorge", ROCKY_GORGE),
 ]
 
 
 def hex_points(cx: float, cy: float, r: float = HEX_R) -> list[tuple[float, float]]:
-    pts: list[tuple[float, float]] = []
-    for i in range(6):
-        angle = math.radians(60 * i)
-        pts.append((cx + r * math.cos(angle), cy + r * math.sin(angle)))
-    return pts
+    return [
+        (cx + r * math.cos(math.radians(60 * i)), cy + r * math.sin(math.radians(60 * i)))
+        for i in range(6)
+    ]
 
 
-def make_hex_mask() -> Image.Image:
-    mask = Image.new("L", (CELL_W, CELL_H), 0)
+def make_hex_mask(w: int = CELL_W, h: int = CELL_H) -> Image.Image:
+    mask = Image.new("L", (w, h), 0)
     draw = ImageDraw.Draw(mask)
-    cx, cy = CELL_W / 2.0, CELL_H / 2.0
-    draw.polygon(hex_points(cx, cy, HEX_R - 0.5), fill=255)
+    draw.polygon(hex_points(w / 2.0, h / 2.0, min(w, h * 2 / math.sqrt(3)) / 2.0 - 0.5), fill=255)
+    # Prefer exact flat-top for standard cell
+    if w == CELL_W and h == CELL_H:
+        mask = Image.new("L", (w, h), 0)
+        draw = ImageDraw.Draw(mask)
+        draw.polygon(hex_points(w / 2.0, h / 2.0, HEX_R - 0.5), fill=255)
     return mask
 
 
@@ -59,74 +77,512 @@ def solid_hex(color: tuple[int, int, int], mask: Image.Image) -> Image.Image:
     return out
 
 
-def main() -> None:
-    TERRAIN_DIR.mkdir(parents=True, exist_ok=True)
-    SHEET_DIR.mkdir(parents=True, exist_ok=True)
+def blank(w: int, h: int) -> Image.Image:
+    return Image.new("RGBA", (w, h), (0, 0, 0, 0))
 
-    mask = make_hex_mask()
-    frames: list[dict] = []
-    cols = len(TILES)
-    atlas = Image.new("RGBA", (CELL_W * cols, CELL_H), (0, 0, 0, 0))
 
-    for i, (name, color) in enumerate(TILES):
-        tile = solid_hex(color, mask)
-        loose = TERRAIN_DIR / f"{name}.png"
-        tile.save(loose, format="PNG", optimize=True)
+def clip_hex(img: Image.Image, mask: Image.Image | None = None) -> Image.Image:
+    mask = mask or make_hex_mask()
+    a = img.split()[3]
+    clipped = Image.new("L", img.size, 0)
+    clipped.paste(a, mask=mask)
+    out = img.copy()
+    out.putalpha(clipped)
+    return out
 
-        x = i * CELL_W
-        atlas.paste(tile, (x, 0), tile)
-        frames.append(
+
+def rgba(c: tuple[int, int, int], a: int = 255) -> tuple[int, int, int, int]:
+    return (*c, a)
+
+
+# --- Decor -----------------------------------------------------------------
+
+def draw_pine(draw: ImageDraw.ImageDraw, x: float, y: float, h: float, scale: float = 1.0) -> None:
+    """Simple conifer: triangle canopy + short trunk. (x,y) = canopy tip."""
+    w = 5.5 * scale * (h / 14.0)
+    trunk_h = max(2, int(3 * scale))
+    # trunk
+    draw.rectangle(
+        (x - 1 * scale, y + h * 0.55, x + 1 * scale, y + h * 0.55 + trunk_h),
+        fill=rgba(TRUNK),
+    )
+    # canopy (one triangle — Part I map style)
+    draw.polygon(
+        [
+            (x, y),
+            (x - w, y + h * 0.7),
+            (x + w, y + h * 0.7),
+        ],
+        fill=rgba(TREE),
+    )
+    # slightly darker tip band
+    draw.polygon(
+        [
+            (x, y),
+            (x - w * 0.55, y + h * 0.4),
+            (x + w * 0.55, y + h * 0.4),
+        ],
+        fill=rgba(TREE_DARK),
+    )
+
+
+def make_pine(name: str, height: int, scale: float) -> tuple[str, Image.Image]:
+    pad = 4
+    w = int(18 * scale) + pad * 2
+    h = height + pad * 2 + 4
+    img = blank(w, h)
+    draw = ImageDraw.Draw(img)
+    draw_pine(draw, w / 2, pad, height, scale)
+    return name, img
+
+
+def make_pine_cluster(name: str, offsets: list[tuple[float, float, float, float]]) -> tuple[str, Image.Image]:
+    """offsets: (ox, oy, height, scale) relative to canvas center-ish."""
+    # Estimate bounds
+    xs, ys = [], []
+    for ox, oy, hh, sc in offsets:
+        w = 6 * sc * (hh / 14)
+        xs += [ox - w, ox + w]
+        ys += [oy, oy + hh + 4]
+    min_x, max_x = min(xs), max(xs)
+    min_y, max_y = min(ys), max(ys)
+    pad = 4
+    img = blank(int(max_x - min_x) + pad * 2, int(max_y - min_y) + pad * 2)
+    draw = ImageDraw.Draw(img)
+    # draw back-to-front by y
+    for ox, oy, hh, sc in sorted(offsets, key=lambda t: t[1]):
+        draw_pine(draw, ox - min_x + pad, oy - min_y + pad, hh, sc)
+    return name, img
+
+
+def make_rocks(name: str, blobs: list[tuple[float, float, float, float, tuple[int, int, int]]]) -> tuple[str, Image.Image]:
+    """blobs: (cx, cy, rx, ry, color)"""
+    xs = [c[0] - c[2] for c in blobs] + [c[0] + c[2] for c in blobs]
+    ys = [c[1] - c[3] for c in blobs] + [c[1] + c[3] for c in blobs]
+    pad = 3
+    img = blank(int(max(xs) - min(xs)) + pad * 2, int(max(ys) - min(ys)) + pad * 2)
+    draw = ImageDraw.Draw(img)
+    ox, oy = min(xs) - pad, min(ys) - pad
+    for cx, cy, rx, ry, color in blobs:
+        draw.ellipse(
+            (cx - rx - ox, cy - ry - oy, cx + rx - ox, cy + ry - oy),
+            fill=rgba(color),
+        )
+    return name, img
+
+
+def build_decor() -> list[tuple[str, Image.Image]]:
+    items: list[tuple[str, Image.Image]] = []
+    items.append(make_pine("pine_small", 12, 0.85))
+    items.append(make_pine("pine_medium", 16, 1.0))
+    items.append(make_pine("pine_tall", 22, 1.15))
+    items.append(
+        make_pine_cluster(
+            "pine_cluster_3",
+            [(-8, 4, 14, 0.9), (0, 0, 18, 1.05), (9, 6, 13, 0.85)],
+        )
+    )
+    items.append(
+        make_pine_cluster(
+            "pine_cluster_5",
+            [
+                (-14, 8, 12, 0.8),
+                (-5, 2, 16, 1.0),
+                (4, 0, 20, 1.15),
+                (12, 6, 14, 0.9),
+                (0, 12, 11, 0.75),
+            ],
+        )
+    )
+    items.append(
+        make_rocks(
+            "rocks_small",
+            [(8, 8, 7, 4, ROCK), (16, 10, 5, 3, ROCK_DARK)],
+        )
+    )
+    items.append(
+        make_rocks(
+            "rocks_cluster",
+            [
+                (12, 10, 9, 5, ROCK),
+                (22, 12, 7, 4, ROCK_DARK),
+                (8, 16, 6, 3.5, ROCK_DARK),
+                (18, 18, 8, 4, ROCK),
+                (28, 16, 5, 3, ROCK),
+            ],
+        )
+    )
+    items.append(
+        make_rocks(
+            "rocks_gorge",
+            [
+                (14, 12, 11, 6, ROCK_DARK),
+                (28, 10, 8, 5, ROCK),
+                (20, 20, 10, 5, ROCK),
+                (8, 18, 6, 4, ROCK_DARK),
+                (34, 18, 7, 4, ROCK_DARK),
+                (24, 26, 9, 4, ROCK),
+            ],
+        )
+    )
+    return items
+
+
+# --- Structures ------------------------------------------------------------
+
+def make_shack() -> tuple[str, Image.Image]:
+    img = blank(28, 22)
+    d = ImageDraw.Draw(img)
+    # body
+    d.rectangle((4, 8, 24, 20), fill=rgba(BUILDING))
+    # roof
+    d.polygon([(2, 10), (14, 2), (26, 10)], fill=rgba(BUILDING_ROOF))
+    # door
+    d.rectangle((12, 12, 16, 20), fill=rgba((60, 56, 50)))
+    return "shack", img
+
+
+def make_building_l() -> tuple[str, Image.Image]:
+    img = blank(40, 32)
+    d = ImageDraw.Draw(img)
+    # L footprint (top-down Part I style)
+    d.rectangle((4, 4, 28, 16), fill=rgba(BUILDING))
+    d.rectangle((4, 4, 16, 28), fill=rgba(BUILDING))
+    # roof edge hint
+    d.rectangle((4, 4, 28, 7), fill=rgba(BUILDING_ROOF))
+    d.rectangle((4, 4, 7, 28), fill=rgba(BUILDING_ROOF))
+    return "building_l", img
+
+
+def make_bridge() -> tuple[str, Image.Image]:
+    img = blank(36, 20)
+    d = ImageDraw.Draw(img)
+    # simple arch
+    d.arc((4, 2, 32, 28), start=200, end=340, fill=rgba(BRIDGE), width=3)
+    # deck
+    d.line([(6, 12), (30, 12)], fill=rgba(BRIDGE), width=3)
+    return "bridge", img
+
+
+def make_ford() -> tuple[str, Image.Image]:
+    img = blank(36, 24)
+    d = ImageDraw.Draw(img)
+    # water oval
+    d.ellipse((2, 4, 34, 20), fill=rgba(STREAM))
+    # stepping stones
+    for cx, cy, r in [(10, 12, 3), (18, 11, 3.5), (26, 13, 3)]:
+        d.ellipse((cx - r, cy - r * 0.7, cx + r, cy + r * 0.7), fill=rgba(ROCK))
+    return "ford", img
+
+
+def make_gate(open_gate: bool) -> tuple[str, Image.Image]:
+    name = "gate_open" if open_gate else "gate_closed"
+    img = blank(36, 20)
+    d = ImageDraw.Draw(img)
+    # posts
+    d.rectangle((4, 2, 8, 18), fill=rgba(GATE))
+    d.rectangle((28, 2, 32, 18), fill=rgba(GATE))
+    if open_gate:
+        # leaves swung open
+        d.line([(8, 10), (16, 4)], fill=rgba(GATE), width=3)
+        d.line([(28, 10), (20, 4)], fill=rgba(GATE), width=3)
+    else:
+        d.rectangle((8, 7, 28, 13), fill=rgba(GATE))
+        d.line([(8, 10), (28, 10)], fill=rgba((90, 70, 45)), width=1)
+    return name, img
+
+
+def build_structures() -> list[tuple[str, Image.Image]]:
+    return [
+        make_shack(),
+        make_building_l(),
+        make_bridge(),
+        make_ford(),
+        make_gate(False),
+        make_gate(True),
+    ]
+
+
+# --- Overlays (hex-cell sized, transparent ground) -------------------------
+
+def overlay_road_ns(mask: Image.Image) -> Image.Image:
+    img = blank(CELL_W, CELL_H)
+    d = ImageDraw.Draw(img)
+    cx = CELL_W // 2
+    d.line([(cx, 4), (cx, CELL_H - 5)], fill=rgba(ROAD), width=10)
+    return clip_hex(img, mask)
+
+
+def overlay_road_diag(mask: Image.Image) -> Image.Image:
+    """NW–SE road through flat-top hex."""
+    img = blank(CELL_W, CELL_H)
+    d = ImageDraw.Draw(img)
+    d.line([(14, 18), (82, 66)], fill=rgba(ROAD), width=9)
+    return clip_hex(img, mask)
+
+
+def overlay_driveway(mask: Image.Image) -> Image.Image:
+    img = blank(CELL_W, CELL_H)
+    d = ImageDraw.Draw(img)
+    # thinner branch, slightly diagonal
+    d.line([(48, 10), (48, 40), (70, 68)], fill=rgba(DRIVEWAY), width=6)
+    return clip_hex(img, mask)
+
+
+def overlay_stream_diag(mask: Image.Image, flow: bool = True) -> Image.Image:
+    img = blank(CELL_W, CELL_H)
+    d = ImageDraw.Draw(img)
+    path = [(12, 22), (32, 34), (48, 42), (64, 52), (84, 62)]
+    d.line(path, fill=rgba(STREAM), width=5)
+    d.line(path, fill=rgba(STREAM_LIGHT, 180), width=2)
+    if flow:
+        for t in (0.35, 0.55, 0.75):
+            i = int(t * (len(path) - 1))
+            x, y = path[i]
+            d.polygon([(x + 4, y - 1), (x - 2, y - 5), (x - 2, y + 3)], fill=rgba((255, 255, 255), 200))
+    return clip_hex(img, mask)
+
+
+def overlay_stream_ns(mask: Image.Image) -> Image.Image:
+    img = blank(CELL_W, CELL_H)
+    d = ImageDraw.Draw(img)
+    path = [(44, 6), (48, 28), (46, 50), (50, 78)]
+    d.line(path, fill=rgba(STREAM), width=5)
+    d.line(path, fill=rgba(STREAM_LIGHT, 160), width=2)
+    return clip_hex(img, mask)
+
+
+def overlay_fence(mask: Image.Image) -> Image.Image:
+    img = blank(CELL_W, CELL_H)
+    d = ImageDraw.Draw(img)
+    segments = [
+        (18, 20, 30, 26),
+        (34, 28, 46, 34),
+        (50, 36, 62, 42),
+        (66, 44, 78, 50),
+    ]
+    for x0, y0, x1, y1 in segments:
+        d.line([(x0, y0), (x1, y1)], fill=rgba(FENCE), width=3)
+        mx, my = (x0 + x1) // 2, (y0 + y1) // 2
+        d.line([(mx, my - 3), (mx, my + 3)], fill=rgba(FENCE), width=2)
+    return clip_hex(img, mask)
+
+
+def overlay_fence_break(mask: Image.Image) -> Image.Image:
+    """Dashed fence with a gap (hole) in the middle."""
+    img = blank(CELL_W, CELL_H)
+    d = ImageDraw.Draw(img)
+    segments = [
+        (16, 18, 28, 24),
+        (32, 26, 40, 30),
+        # gap
+        (58, 40, 66, 44),
+        (70, 46, 82, 52),
+    ]
+    for x0, y0, x1, y1 in segments:
+        d.line([(x0, y0), (x1, y1)], fill=rgba(FENCE), width=3)
+        mx, my = (x0 + x1) // 2, (y0 + y1) // 2
+        d.line([(mx, my - 3), (mx, my + 3)], fill=rgba(FENCE), width=2)
+    # hole marker — two short ticks like Part I legend
+    d.line([(46, 30), (46, 40)], fill=rgba(GATE), width=2)
+    d.line([(42, 33), (50, 33)], fill=rgba(GATE), width=2)
+    d.line([(42, 37), (50, 37)], fill=rgba(GATE), width=2)
+    return clip_hex(img, mask)
+
+
+def build_overlays(mask: Image.Image) -> list[tuple[str, Image.Image]]:
+    return [
+        ("road_ns", overlay_road_ns(mask)),
+        ("road_diag", overlay_road_diag(mask)),
+        ("driveway", overlay_driveway(mask)),
+        ("stream_diag", overlay_stream_diag(mask, flow=True)),
+        ("stream_ns", overlay_stream_ns(mask)),
+        ("fence", overlay_fence(mask)),
+        ("fence_break", overlay_fence_break(mask)),
+    ]
+
+
+# --- Spritesheet packing ---------------------------------------------------
+
+def pack_sheet(
+    name: str,
+    items: list[tuple[str, Image.Image]],
+    cell: tuple[int, int] | None = None,
+    cols: int | None = None,
+) -> None:
+    """Pack items into a spritesheet. If cell is set, each frame is that size (centered)."""
+    if not items:
+        return
+    if cell:
+        cw, ch = cell
+        frames_imgs: list[Image.Image] = []
+        for _n, im in items:
+            canvas = blank(cw, ch)
+            x = (cw - im.size[0]) // 2
+            y = (ch - im.size[1]) // 2
+            canvas.paste(im, (x, y), im)
+            frames_imgs.append(canvas)
+        max_w, max_h = cw, ch
+    else:
+        max_w = max(im.size[0] for _, im in items)
+        max_h = max(im.size[1] for _, im in items)
+        frames_imgs = []
+        for _n, im in items:
+            canvas = blank(max_w, max_h)
+            x = (max_w - im.size[0]) // 2
+            y = (max_h - im.size[1]) // 2
+            canvas.paste(im, (x, y), im)
+            frames_imgs.append(canvas)
+
+    n = len(frames_imgs)
+    cols = cols or min(n, 4 if cell else 4)
+    rows = math.ceil(n / cols)
+    atlas = blank(max_w * cols, max_h * rows)
+    frames_meta: list[dict] = []
+    for i, ((fname, _orig), canvas) in enumerate(zip(items, frames_imgs)):
+        col, row = i % cols, i // cols
+        x, y = col * max_w, row * max_h
+        atlas.paste(canvas, (x, y), canvas)
+        frames_meta.append(
             {
-                "name": name,
-                "filename": f"{name}.png",
+                "name": fname,
+                "filename": f"{fname}.png",
                 "x": x,
-                "y": 0,
-                "width": CELL_W,
-                "height": CELL_H,
-                "color": f"#{color[0]:02x}{color[1]:02x}{color[2]:02x}",
+                "y": y,
+                "width": max_w,
+                "height": max_h,
             }
         )
-        print(f"Wrote {loose.relative_to(ROOT)}  {color}")
 
-    sheet_png = SHEET_DIR / "terrain_sheet.png"
-    atlas.save(sheet_png, format="PNG", optimize=True)
+    SHEET_DIR.mkdir(parents=True, exist_ok=True)
+    png_path = SHEET_DIR / f"{name}.png"
+    atlas.save(png_path, format="PNG", optimize=True)
 
     meta = {
-        "image": "terrain_sheet.png",
+        "image": f"{name}.png",
         "orientation": "flat-top",
-        "cell_width": CELL_W,
-        "cell_height": CELL_H,
+        "frame_width": max_w,
+        "frame_height": max_h,
         "columns": cols,
-        "rows": 1,
-        "godot": {
+        "rows": rows,
+        "frames": frames_meta,
+    }
+    if cell == (CELL_W, CELL_H):
+        meta["godot"] = {
             "tile_shape": "Hexagon",
             "tile_offset_axis": "Vertical",
             "tile_size": [CELL_W, CELL_H],
-        },
-        "frames": frames,
-    }
-    sheet_json = SHEET_DIR / "terrain_sheet.json"
-    sheet_json.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+        }
+        meta["cell_width"] = CELL_W
+        meta["cell_height"] = CELL_H
+
+    (SHEET_DIR / f"{name}.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
 
     lines = [
-        "# terrain_sheet name map",
+        f"# {name} name map",
         "",
-        f"Image: `terrain_sheet.png` ({CELL_W * cols}×{CELL_H})",
-        f"Cell: **{CELL_W}×{CELL_H}** flat-top · Godot Hexagon + Vertical offset axis",
+        f"Image: `{name}.png` ({atlas.size[0]}×{atlas.size[1]})",
+        f"Frame: **{max_w}×{max_h}**",
         "",
-        "| Index | Name | Color | Region (x, y, w, h) |",
-        "| --- | --- | --- | --- |",
+        "| Index | Name | Region (x, y, w, h) |",
+        "| --- | --- | --- |",
     ]
-    for i, f in enumerate(frames):
+    for i, f in enumerate(frames_meta):
         lines.append(
-            f"| {i} | `{f['name']}` | `{f['color']}` | "
-            f"{f['x']}, {f['y']}, {f['width']}, {f['height']} |"
+            f"| {i} | `{f['name']}` | {f['x']}, {f['y']}, {f['width']}, {f['height']} |"
         )
     lines.append("")
-    (SHEET_DIR / "terrain_sheet.md").write_text("\n".join(lines), encoding="utf-8")
+    (SHEET_DIR / f"{name}.md").write_text("\n".join(lines), encoding="utf-8")
+    print(f"Wrote Spritesheets/{name}.png ({atlas.size[0]}×{atlas.size[1]}, {n} frames)")
 
-    print(f"Wrote {sheet_png.relative_to(ROOT)} ({atlas.size[0]}×{atlas.size[1]})")
-    print(f"Wrote {sheet_json.relative_to(ROOT)}")
+
+def save_loose(directory: Path, items: list[tuple[str, Image.Image]]) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    # Remove old stub-only READMEs' sibling PNGs we own; keep regenerating named set
+    for name, img in items:
+        path = directory / f"{name}.png"
+        img.save(path, format="PNG", optimize=True)
+        print(f"Wrote {path.relative_to(ROOT)} ({img.size[0]}×{img.size[1]})")
+
+
+def build_pack_preview(
+    terrain: list[tuple[str, Image.Image]],
+    decor: list[tuple[str, Image.Image]],
+    structures: list[tuple[str, Image.Image]],
+    overlays: list[tuple[str, Image.Image]],
+) -> Image.Image:
+    """Composite preview: terrain row + overlays on forest + decor/structures strip."""
+    pad = 8
+    bg = (24, 28, 26, 255)
+    # Row 1: terrain
+    row1_w = CELL_W * len(terrain) + pad * (len(terrain) + 1)
+    # Row 2: overlays composited on forest base
+    forest = terrain[0][1]
+    row2_items = []
+    for name, ov in overlays:
+        composed = forest.copy()
+        composed.alpha_composite(ov)
+        row2_items.append((name, composed))
+    row2_w = CELL_W * len(row2_items) + pad * (len(row2_items) + 1)
+    # Row 3: decor + structures on dark strip, natural sizes
+    props = decor + structures
+    prop_h = max(im.size[1] for _, im in props) + pad * 2
+    prop_w = sum(im.size[0] for _, im in props) + pad * (len(props) + 1)
+
+    width = max(row1_w, row2_w, prop_w, 288)
+    height = pad + CELL_H + pad + CELL_H + pad + prop_h + pad
+    preview = Image.new("RGBA", (width, height), bg)
+
+    x = pad
+    y = pad
+    for _, im in terrain:
+        preview.paste(im, (x, y), im)
+        x += CELL_W + pad
+
+    x = pad
+    y = pad + CELL_H + pad
+    for _, im in row2_items:
+        preview.paste(im, (x, y), im)
+        x += CELL_W + pad
+
+    x = pad
+    y = pad + CELL_H + pad + CELL_H + pad
+    for _, im in props:
+        py = y + (prop_h - pad * 2 - im.size[1]) // 2
+        preview.paste(im, (x, py), im)
+        x += im.size[0] + pad
+
+    return preview
+
+
+def main() -> None:
+    mask = make_hex_mask()
+
+    # Terrain
+    terrain_items = [(name, solid_hex(color, mask)) for name, color in TERRAIN]
+    save_loose(TERRAIN_DIR, terrain_items)
+    pack_sheet("terrain_sheet", terrain_items, cell=(CELL_W, CELL_H), cols=3)
+
+    # Decor
+    decor_items = build_decor()
+    save_loose(DECOR_DIR, decor_items)
+    pack_sheet("decor_sheet", decor_items, cols=4)
+
+    # Structures
+    struct_items = build_structures()
+    save_loose(STRUCT_DIR, struct_items)
+    pack_sheet("structures_sheet", struct_items, cols=3)
+
+    # Overlays
+    overlay_items = build_overlays(mask)
+    save_loose(OVERLAY_DIR, overlay_items)
+    pack_sheet("overlays_sheet", overlay_items, cell=(CELL_W, CELL_H), cols=4)
+
+    # Previews for project store (caller may copy)
+    preview = build_pack_preview(terrain_items, decor_items, struct_items, overlay_items)
+    preview_path = SHEET_DIR / "pack_preview.png"
+    preview.save(preview_path, format="PNG", optimize=True)
+    print(f"Wrote {preview_path.relative_to(ROOT)} ({preview.size[0]}×{preview.size[1]})")
 
 
 if __name__ == "__main__":

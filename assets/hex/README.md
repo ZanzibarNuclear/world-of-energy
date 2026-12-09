@@ -5,52 +5,81 @@ Kenney Hexagon Pack–style folder layout for World of Energy outdoor hexes. **O
 | Kenney (reference only) | This pack |
 | --- | --- |
 | Pointy-top hexes (~120×140) | **Flat-top** hexes **96×84** |
-| Terrain variants often bake props into the tile | **Solid terrain only** — decor / paths / buildings stay separate |
+| Terrain often bakes props into the tile | **Solid terrain** + separate decor / overlays / structures |
 | `PNG/Tiles/Terrain/…`, `PNG/Objects/`, `Spritesheets/` | `PNG/Terrain/`, `PNG/Decor/`, `PNG/Structures/`, `PNG/Overlays/`, `Spritesheets/` |
-
-Do **not** copy Kenney artwork into this repo. Organization is the borrow; style is Part I outdoor.
 
 ## Layout
 
 ```
 assets/hex/
-  README.md                 ← this file
-  make_pack.py              ← regenerates terrain PNGs + spritesheet
+  README.md
+  make_pack.py
   PNG/
-    Terrain/                ← solid base hexes (loose)
-    Decor/                  ← trees, boulders later (stub)
-    Structures/             ← buildings later (stub)
-    Overlays/               ← road / stream / fence later (stub)
+    Terrain/       solid base hexes
+    Decor/         pines, rock clusters (loose sprites)
+    Structures/    shack, L-building, bridge, ford, gates
+    Overlays/      road / driveway / stream / fence (96×84 hex cells)
   Spritesheets/
-    terrain_sheet.png       ← 3×1 atlas for Godot TileSet
-    terrain_sheet.json      ← name → region map (Godot-friendly)
-    terrain_sheet.md        ← human-readable name map
+    terrain_sheet.{png,json,md}
+    decor_sheet.{png,json,md}
+    structures_sheet.{png,json,md}
+    overlays_sheet.{png,json,md}
+    pack_preview.png
 ```
 
-## Terrain bases (now)
+## Terrain (solid only)
 
-| File | Fill | Role |
-| --- | --- | --- |
-| `PNG/Terrain/forest.png` | `#5a7d5a` | Forest |
-| `PNG/Terrain/clearing.png` | `#95ad75` | Clearing |
-| `PNG/Terrain/rocky_gorge.png` | `#9d947e` | Rocky Gorge |
+| File | Fill |
+| --- | --- |
+| `forest.png` | `#5a7d5a` |
+| `clearing.png` | `#95ad75` |
+| `rocky_gorge.png` | `#9d947e` |
 
-Colors from Part I outdoor map legend swatches. Transparent outside each hex silhouette.
+## Decor
+
+| File | Notes |
+| --- | --- |
+| `pine_small` / `pine_medium` / `pine_tall` | Single conifers |
+| `pine_cluster_3` / `pine_cluster_5` | Map-style clusters |
+| `rocks_small` / `rocks_cluster` / `rocks_gorge` | Boulder groups |
+
+Natural sizes, transparent PNGs — place as Sprite2D / markers on top of terrain.
+
+## Structures
+
+| File | Notes |
+| --- | --- |
+| `shack` | Small shed |
+| `building_l` | L-shaped clearing building (top-down) |
+| `bridge` | Arch over stream |
+| `ford` | Stones in water oval |
+| `gate_closed` / `gate_open` | Gate posts + leaf |
+
+## Overlays (hex-cell 96×84)
+
+| File | Notes |
+| --- | --- |
+| `road_ns` / `road_diag` | Grey road bands |
+| `driveway` | Thinner tan branch |
+| `stream_diag` / `stream_ns` | Blue path (+ flow marks on diag) |
+| `fence` / `fence_break` | Dashed cream fence; break = hole marker |
+
+Transparent outside the hex silhouette for TileMap overlay layers.
 
 ## Layering rule
 
-1. **Base** — solid terrain hex from `PNG/Terrain/` (or the spritesheet atlas).
-2. **Overlays** — roads, streams, fences from `PNG/Overlays/` (later).
-3. **Decor / structures** — trees, boulders, buildings from `PNG/Decor/` and `PNG/Structures/` (later).
+1. **Base** — `PNG/Terrain/` (or `terrain_sheet`)
+2. **Overlays** — `PNG/Overlays/` (roads, streams, fences)
+3. **Decor / structures** — loose sprites from `Decor/` and `Structures/`
 
-Never bake trees or paths into the terrain fill tiles.
+Never bake trees or paths into terrain fills.
 
 ## Geometry & Godot
 
 - Orientation: **flat-top**
-- Cell size: **96 × 84** (bounding box; `R = 48`, height `√3·R ≈ 83.14` → 84)
-- TileSet: **Hexagon** shape, **Vertical** offset axis, tile size `96 × 84`
-- Import atlas `Spritesheets/terrain_sheet.png` and use **Create Tiles Automatically**, or load loose PNGs as individual textures
+- Cell size: **96 × 84**
+- TileSet: **Hexagon**, **Vertical** offset axis, tile size `96 × 84`
+- Terrain + overlays import as hex atlases; decor/structures as individual textures or atlas frames
 
 ## Regenerate
 
@@ -58,4 +87,4 @@ Never bake trees or paths into the terrain fill tiles.
 cd assets/hex && python3 make_pack.py
 ```
 
-Requires Pillow.
+Requires Pillow. Flat geometric art matching Part I outdoor legend — draft placeholder quality.

@@ -1,7 +1,12 @@
-# Structures (stub)
+# Structures
 
-Placeholder folder for **buildings, sheds, gates**, and other structure sprites.
+Loose transparent sprites for map landmarks. Regenerate via `../../make_pack.py`.
 
-- Layer on top of solid terrain; do not bake into `../Terrain/` fills.
-- Align to the same flat-top 96×84 cell grid when possible.
-- Empty for now.
+| File | Role |
+| --- | --- |
+| `shack.png` | Small shed |
+| `building_l.png` | L-shaped clearing building |
+| `bridge.png` | Stream crossing arch |
+| `ford.png` | Stepping stones in water |
+| `gate_closed.png` | Gate posts + closed leaf |
+| `gate_open.png` | Gate posts + open leaves |
