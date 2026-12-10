@@ -43,7 +43,7 @@ FENCE_DARK = (0xB8, 0xAE, 0x96)  # #b8ae96
 BUILDING = (0x89, 0x84, 0x79)
 BUILDING_ROOF = (0x6A, 0x66, 0x5C)
 BRIDGE = (0x6A, 0x4A, 0x2E)
-HOLE = (0x5A, 0x4A, 0x38)
+HOLE = (0x7A, 0x78, 0x70)  # neutral grey ticks — not brown posts/gate
 
 TERRAIN: list[tuple[str, tuple[int, int, int]]] = [
     ("forest", FOREST),
@@ -322,16 +322,22 @@ def paste_strip_along(
 
 
 def make_gate(open_gate: bool) -> tuple[str, Image.Image]:
-    """One chain-link roller panel (same mesh as fence). Closed blocks the road; open slides aside."""
+    """Chain-link roller gate: same mesh as fence. Closed covers the road; open slides onto the right stub."""
     name = "gate_open" if open_gate else "gate_closed"
     panel_w, panel_h = 28, 12
     panel = make_chainlink_strip(panel_w, panel_h)
-    # Canvas wide enough to show closed (center) vs open (slid right); no flanking fence stubs
-    img = blank(60, 20)
+    # left fence stub | road gap | right fence stub — panel slides sideways
+    w, h = 72, 24
+    img = blank(w, h)
+    d = ImageDraw.Draw(img)
+    road_x0, road_x1 = 26, 46
+    d.rectangle((road_x0, 2, road_x1, h - 3), fill=rgba(ROAD))
+    img.alpha_composite(make_chainlink_strip(22, panel_h), (2, 6))
+    img.alpha_composite(make_chainlink_strip(22, panel_h), (48, 6))
     if open_gate:
-        img.alpha_composite(panel, (30, 4))
+        img.alpha_composite(panel, (42, 6))  # slid aside onto right fence
     else:
-        img.alpha_composite(panel, (16, 4))
+        img.alpha_composite(panel, (22, 6))  # covers road
     return name, img
 
 
@@ -551,20 +557,41 @@ def build_pack_preview(
     structures: list[tuple[str, Image.Image]],
     overlays: list[tuple[str, Image.Image]],
 ) -> Image.Image:
-    """Preview: terrain · overlays as transparent stamps (no baked fill) · decor/structures."""
+    """Preview from current assets: terrain · overlay stamps · gate demo · decor/structures."""
     pad = 8
     bg = (24, 28, 26, 255)
-    # Row 1: solid terrain
     row1_w = CELL_W * len(terrain) + pad * (len(terrain) + 1)
-    # Row 2: overlays ONLY (transparent line art — do not composite onto terrain)
     row2_w = CELL_W * len(overlays) + pad * (len(overlays) + 1)
-    # Row 3: decor + structures
-    props = decor + structures
+
+    # Gate demo: forest + road + fence_ew + closed vs open (so roller is obvious)
+    by_name = {n: im for n, im in overlays}
+    forest = terrain[0][1]
+    road = by_name.get("road_ns")
+    fence_ew = by_name.get("fence_ew")
+    gates = [(n, im) for n, im in structures if n.startswith("gate_")]
+    other_structs = [(n, im) for n, im in structures if not n.startswith("gate_")]
+
+    def gate_demo(gate: Image.Image) -> Image.Image:
+        cell = forest.copy()
+        if road is not None:
+            cell.alpha_composite(road)
+        if fence_ew is not None:
+            cell.alpha_composite(fence_ew)
+        gx = (CELL_W - gate.size[0]) // 2
+        gy = (CELL_H - gate.size[1]) // 2
+        cell.alpha_composite(gate, (gx, gy))
+        return cell
+
+    demo_cells = [gate_demo(im) for _n, im in gates]
+    demo_h = CELL_H if demo_cells else 0
+    demo_w = (CELL_W + pad) * max(len(demo_cells), 1) + pad
+
+    props = decor + other_structs
     prop_h = max(im.size[1] for _, im in props) + pad * 2
     prop_w = sum(im.size[0] for _, im in props) + pad * (len(props) + 1)
 
-    width = max(row1_w, row2_w, prop_w, 288)
-    height = pad + CELL_H + pad + CELL_H + pad + prop_h + pad
+    width = max(row1_w, row2_w, demo_w, prop_w, 288)
+    height = pad + CELL_H + pad + CELL_H + pad + demo_h + (pad if demo_h else 0) + prop_h + pad
     preview = Image.new("RGBA", (width, height), bg)
 
     x = pad
@@ -579,8 +606,15 @@ def build_pack_preview(
         preview.paste(im, (x, y), im)
         x += CELL_W + pad
 
-    x = pad
     y = pad + CELL_H + pad + CELL_H + pad
+    if demo_cells:
+        x = pad
+        for cell in demo_cells:
+            preview.paste(cell, (x, y), cell)
+            x += CELL_W + pad
+        y += demo_h + pad
+
+    x = pad
     for _, im in props:
         py = y + (prop_h - pad * 2 - im.size[1]) // 2
         preview.paste(im, (x, py), im)
