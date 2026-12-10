@@ -37,11 +37,13 @@ STREAM = (0x5B, 0x8D, 0xC7)
 STREAM_LIGHT = (0x8A, 0xB4, 0xD8)
 ROAD = (0x6C, 0x6F, 0x75)
 DRIVEWAY = (0x8A, 0x7A, 0x62)
-FENCE = (0xE8, 0xE2, 0xC8)
+# Part I fence / chain-link (map sample ~#c6b99d)
+FENCE = (0xC6, 0xB9, 0x9D)
+FENCE_DARK = (0xA8, 0x9A, 0x7E)
 BUILDING = (0x89, 0x84, 0x79)
 BUILDING_ROOF = (0x6A, 0x66, 0x5C)
-GATE = (0x6A, 0x4A, 0x2E)
 BRIDGE = (0x6A, 0x4A, 0x2E)
+HOLE = (0x5A, 0x4A, 0x38)
 
 TERRAIN: list[tuple[str, tuple[int, int, int]]] = [
     ("forest", FOREST),
@@ -275,20 +277,73 @@ def make_ford() -> tuple[str, Image.Image]:
     return "ford", img
 
 
+def draw_chainlink_panel(
+    draw: ImageDraw.ImageDraw,
+    x0: float,
+    y0: float,
+    x1: float,
+    y1: float,
+    half_w: float = 4.0,
+) -> None:
+    """Fill a rectangle along (x0,y0)-(x1,y1) with continuous chain-link mesh (same fence material)."""
+    dx, dy = x1 - x0, y1 - y0
+    length = math.hypot(dx, dy) or 1.0
+    ux, uy = dx / length, dy / length
+    px, py = -uy, ux  # perpendicular
+
+    # Outer rails (continuous)
+    for sign in (-1.0, 1.0):
+        draw.line(
+            [
+                (x0 + px * half_w * sign, y0 + py * half_w * sign),
+                (x1 + px * half_w * sign, y1 + py * half_w * sign),
+            ],
+            fill=rgba(FENCE),
+            width=1,
+        )
+
+    # Diamond / X mesh — continuous, no segment gaps
+    step = 3.5
+    t = 0.0
+    while t <= length:
+        cx = x0 + ux * t
+        cy = y0 + uy * t
+        # short diagonals across the band
+        draw.line(
+            [
+                (cx + px * half_w, cy + py * half_w),
+                (cx - px * half_w + ux * step * 0.5, cy - py * half_w + uy * step * 0.5),
+            ],
+            fill=rgba(FENCE),
+            width=1,
+        )
+        draw.line(
+            [
+                (cx - px * half_w, cy - py * half_w),
+                (cx + px * half_w + ux * step * 0.5, cy + py * half_w + uy * step * 0.5),
+            ],
+            fill=rgba(FENCE_DARK),
+            width=1,
+        )
+        t += step
+
+
 def make_gate(open_gate: bool) -> tuple[str, Image.Image]:
+    """Sideways roller gate — same chain-link material as the fence (no brown posts)."""
     name = "gate_open" if open_gate else "gate_closed"
-    img = blank(36, 20)
+    img = blank(48, 22)
     d = ImageDraw.Draw(img)
-    # posts
-    d.rectangle((4, 2, 8, 18), fill=rgba(GATE))
-    d.rectangle((28, 2, 32, 18), fill=rgba(GATE))
+    # Fence run left / right of the roadway gap
+    draw_chainlink_panel(d, 2, 11, 14, 11, half_w=4.0)
+    draw_chainlink_panel(d, 34, 11, 46, 11, half_w=4.0)
     if open_gate:
-        # leaves swung open
-        d.line([(8, 10), (16, 4)], fill=rgba(GATE), width=3)
-        d.line([(28, 10), (20, 4)], fill=rgba(GATE), width=3)
+        # Panel rolled sideways to the right, stacked on the fence line
+        draw_chainlink_panel(d, 30, 11, 44, 11, half_w=5.0)
+        # thin roller track hint
+        d.line([(14, 16), (34, 16)], fill=rgba(FENCE_DARK, 160), width=1)
     else:
-        d.rectangle((8, 7, 28, 13), fill=rgba(GATE))
-        d.line([(8, 10), (28, 10)], fill=rgba((90, 70, 45)), width=1)
+        # Panel closed across the gap
+        draw_chainlink_panel(d, 14, 11, 34, 11, half_w=5.0)
     return name, img
 
 
@@ -303,7 +358,7 @@ def build_structures() -> list[tuple[str, Image.Image]]:
     ]
 
 
-# --- Overlays (hex-cell sized, transparent ground) -------------------------
+# --- Overlays (hex-cell sized, transparent ground — line art ONLY) ---------
 
 def overlay_road_ns(mask: Image.Image) -> Image.Image:
     img = blank(CELL_W, CELL_H)
@@ -324,7 +379,6 @@ def overlay_road_diag(mask: Image.Image) -> Image.Image:
 def overlay_driveway(mask: Image.Image) -> Image.Image:
     img = blank(CELL_W, CELL_H)
     d = ImageDraw.Draw(img)
-    # thinner branch, slightly diagonal
     d.line([(48, 10), (48, 40), (70, 68)], fill=rgba(DRIVEWAY), width=6)
     return clip_hex(img, mask)
 
@@ -353,40 +407,24 @@ def overlay_stream_ns(mask: Image.Image) -> Image.Image:
 
 
 def overlay_fence(mask: Image.Image) -> Image.Image:
+    """Continuous chain-link fence (no dashed gaps). Transparent outside the mesh."""
     img = blank(CELL_W, CELL_H)
     d = ImageDraw.Draw(img)
-    segments = [
-        (18, 20, 30, 26),
-        (34, 28, 46, 34),
-        (50, 36, 62, 42),
-        (66, 44, 78, 50),
-    ]
-    for x0, y0, x1, y1 in segments:
-        d.line([(x0, y0), (x1, y1)], fill=rgba(FENCE), width=3)
-        mx, my = (x0 + x1) // 2, (y0 + y1) // 2
-        d.line([(mx, my - 3), (mx, my + 3)], fill=rgba(FENCE), width=2)
+    # One continuous NW–SE run
+    draw_chainlink_panel(d, 14, 18, 82, 56, half_w=4.0)
     return clip_hex(img, mask)
 
 
 def overlay_fence_break(mask: Image.Image) -> Image.Image:
-    """Dashed fence with a gap (hole) in the middle."""
+    """Continuous chain-link with a hole/gap in the middle (Part I 'hole')."""
     img = blank(CELL_W, CELL_H)
     d = ImageDraw.Draw(img)
-    segments = [
-        (16, 18, 28, 24),
-        (32, 26, 40, 30),
-        # gap
-        (58, 40, 66, 44),
-        (70, 46, 82, 52),
-    ]
-    for x0, y0, x1, y1 in segments:
-        d.line([(x0, y0), (x1, y1)], fill=rgba(FENCE), width=3)
-        mx, my = (x0 + x1) // 2, (y0 + y1) // 2
-        d.line([(mx, my - 3), (mx, my + 3)], fill=rgba(FENCE), width=2)
-    # hole marker — two short ticks like Part I legend
-    d.line([(46, 30), (46, 40)], fill=rgba(GATE), width=2)
-    d.line([(42, 33), (50, 33)], fill=rgba(GATE), width=2)
-    d.line([(42, 37), (50, 37)], fill=rgba(GATE), width=2)
+    draw_chainlink_panel(d, 12, 16, 38, 30, half_w=4.0)
+    draw_chainlink_panel(d, 58, 40, 84, 54, half_w=4.0)
+    # Hole marker (legend-style)
+    d.line([(46, 30), (46, 40)], fill=rgba(HOLE), width=2)
+    d.line([(42, 33), (50, 33)], fill=rgba(HOLE), width=2)
+    d.line([(42, 37), (50, 37)], fill=rgba(HOLE), width=2)
     return clip_hex(img, mask)
 
 
@@ -511,20 +549,14 @@ def build_pack_preview(
     structures: list[tuple[str, Image.Image]],
     overlays: list[tuple[str, Image.Image]],
 ) -> Image.Image:
-    """Composite preview: terrain row + overlays on forest + decor/structures strip."""
+    """Preview: terrain · overlays as transparent stamps (no baked fill) · decor/structures."""
     pad = 8
     bg = (24, 28, 26, 255)
-    # Row 1: terrain
+    # Row 1: solid terrain
     row1_w = CELL_W * len(terrain) + pad * (len(terrain) + 1)
-    # Row 2: overlays composited on forest base
-    forest = terrain[0][1]
-    row2_items = []
-    for name, ov in overlays:
-        composed = forest.copy()
-        composed.alpha_composite(ov)
-        row2_items.append((name, composed))
-    row2_w = CELL_W * len(row2_items) + pad * (len(row2_items) + 1)
-    # Row 3: decor + structures on dark strip, natural sizes
+    # Row 2: overlays ONLY (transparent line art — do not composite onto terrain)
+    row2_w = CELL_W * len(overlays) + pad * (len(overlays) + 1)
+    # Row 3: decor + structures
     props = decor + structures
     prop_h = max(im.size[1] for _, im in props) + pad * 2
     prop_w = sum(im.size[0] for _, im in props) + pad * (len(props) + 1)
@@ -541,7 +573,7 @@ def build_pack_preview(
 
     x = pad
     y = pad + CELL_H + pad
-    for _, im in row2_items:
+    for _, im in overlays:
         preview.paste(im, (x, y), im)
         x += CELL_W + pad
 

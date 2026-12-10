@@ -1,6 +1,7 @@
 # Overlays
 
-Hex-cell (**96×84** flat-top) transparent overlays for a TileMap layer. Regenerate via `../../make_pack.py`.
+Transparent **96×84** flat-top hex stamps — **line/path art only**, no terrain fill.
+Regenerate via `../../make_pack.py`.
 
 | File | Role |
 | --- | --- |
@@ -9,5 +10,7 @@ Hex-cell (**96×84** flat-top) transparent overlays for a TileMap layer. Regener
 | `driveway.png` | Thinner driveway branch |
 | `stream_diag.png` | Diagonal stream + flow marks |
 | `stream_ns.png` | Near-vertical stream |
-| `fence.png` | Dashed fence |
-| `fence_break.png` | Fence with hole / break marker |
+| `fence.png` | Continuous chain-link (not dashed) |
+| `fence_break.png` | Chain-link with hole/gap marker |
+
+Usable as stamps in Godot now; continuous multi-hex path autotiling may come later.

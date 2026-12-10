@@ -2,6 +2,8 @@
 
 Kenney Hexagon Pack–style folder layout for World of Energy outdoor hexes. **Our art and geometry**, not Kenney’s files.
 
+Usable draft for trying the Godot TileSet / Sprite pipeline. Flat geometric placeholders matching Part I outdoor colors.
+
 | Kenney (reference only) | This pack |
 | --- | --- |
 | Pointy-top hexes (~120×140) | **Flat-top** hexes **96×84** |
@@ -15,10 +17,10 @@ assets/hex/
   README.md
   make_pack.py
   PNG/
-    Terrain/       solid base hexes
+    Terrain/       solid base hexes only
     Decor/         pines, rock clusters (loose sprites)
-    Structures/    shack, L-building, bridge, ford, gates
-    Overlays/      road / driveway / stream / fence (96×84 hex cells)
+    Structures/    shack, L-building, bridge, ford, roller gates
+    Overlays/      road / driveway / stream / fence — transparent stamps
   Spritesheets/
     terrain_sheet.{png,json,md}
     decor_sheet.{png,json,md}
@@ -35,6 +37,20 @@ assets/hex/
 | `clearing.png` | `#95ad75` |
 | `rocky_gorge.png` | `#9d947e` |
 
+## Overlays — transparent stamps (no terrain fill)
+
+Road, driveway, stream, and fence PNGs are **line/path art only** on a transparent background (hex-clipped 96×84). Draw them on top of solid terrain hexes. They are **not** full terrain tiles.
+
+| File | Notes |
+| --- | --- |
+| `road_ns` / `road_diag` | Grey road bands |
+| `driveway` | Thinner tan branch |
+| `stream_diag` / `stream_ns` | Blue path (+ flow marks on diag) |
+| `fence` | Continuous chain-link mesh (`#c6b99d`) — not dashed |
+| `fence_break` | Continuous chain-link with hole/gap marker |
+
+**Godot note:** These overlays are usable **stamps / sprites** for now. Continuous multi-hex path styling (autotile / terrain connections that join cleanly across cells) may still come later.
+
 ## Decor
 
 | File | Notes |
@@ -42,8 +58,6 @@ assets/hex/
 | `pine_small` / `pine_medium` / `pine_tall` | Single conifers |
 | `pine_cluster_3` / `pine_cluster_5` | Map-style clusters |
 | `rocks_small` / `rocks_cluster` / `rocks_gorge` | Boulder groups |
-
-Natural sizes, transparent PNGs — place as Sprite2D / markers on top of terrain.
 
 ## Structures
 
@@ -53,33 +67,22 @@ Natural sizes, transparent PNGs — place as Sprite2D / markers on top of terrai
 | `building_l` | L-shaped clearing building (top-down) |
 | `bridge` | Arch over stream |
 | `ford` | Stones in water oval |
-| `gate_closed` / `gate_open` | Gate posts + leaf |
-
-## Overlays (hex-cell 96×84)
-
-| File | Notes |
-| --- | --- |
-| `road_ns` / `road_diag` | Grey road bands |
-| `driveway` | Thinner tan branch |
-| `stream_diag` / `stream_ns` | Blue path (+ flow marks on diag) |
-| `fence` / `fence_break` | Dashed cream fence; break = hole marker |
-
-Transparent outside the hex silhouette for TileMap overlay layers.
+| `gate_closed` / `gate_open` | **Sideways roller gate** of the same chain-link fence material (not brown posts) |
 
 ## Layering rule
 
 1. **Base** — `PNG/Terrain/` (or `terrain_sheet`)
-2. **Overlays** — `PNG/Overlays/` (roads, streams, fences)
+2. **Overlays** — transparent stamps from `PNG/Overlays/`
 3. **Decor / structures** — loose sprites from `Decor/` and `Structures/`
 
-Never bake trees or paths into terrain fills.
+Never bake trees, roads, or fences into terrain fills.
 
 ## Geometry & Godot
 
 - Orientation: **flat-top**
 - Cell size: **96 × 84**
 - TileSet: **Hexagon**, **Vertical** offset axis, tile size `96 × 84`
-- Terrain + overlays import as hex atlases; decor/structures as individual textures or atlas frames
+- Terrain as hex atlas; overlays as a second TileMap layer or Sprite2D stamps; decor/structures as individual textures
 
 ## Regenerate
 
@@ -87,4 +90,4 @@ Never bake trees or paths into terrain fills.
 cd assets/hex && python3 make_pack.py
 ```
 
-Requires Pillow. Flat geometric art matching Part I outdoor legend — draft placeholder quality.
+Requires Pillow.
