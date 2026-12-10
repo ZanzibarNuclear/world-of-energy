@@ -4,7 +4,7 @@
   "frame_width": 96,
   "frame_height": 84,
   "columns": 4,
-  "rows": 2,
+  "rows": 3,
   "frames": [
     {
       "name": "road_ns",
@@ -55,10 +55,26 @@
       "height": 84
     },
     {
-      "name": "fence_break",
-      "filename": "fence_break.png",
+      "name": "fence_ew",
+      "filename": "fence_ew.png",
       "x": 192,
       "y": 84,
+      "width": 96,
+      "height": 84
+    },
+    {
+      "name": "fence_ns",
+      "filename": "fence_ns.png",
+      "x": 288,
+      "y": 84,
+      "width": 96,
+      "height": 84
+    },
+    {
+      "name": "fence_break",
+      "filename": "fence_break.png",
+      "x": 0,
+      "y": 168,
       "width": 96,
       "height": 84
     }

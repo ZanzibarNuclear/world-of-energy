@@ -10,7 +10,9 @@ Regenerate via `../../make_pack.py`.
 | `driveway.png` | Thinner driveway branch |
 | `stream_diag.png` | Diagonal stream + flow marks |
 | `stream_ns.png` | Near-vertical stream |
-| `fence.png` | Continuous chain-link (not dashed) |
-| `fence_break.png` | Chain-link with hole/gap marker |
+| `fence.png` | Continuous diamond chain-link (diagonal) |
+| `fence_ew.png` | Continuous chain-link (horizontal) |
+| `fence_ns.png` | Continuous chain-link (vertical) |
+| `fence_break.png` | Mesh with hole/gap marker (no posts) |
 
 Usable as stamps in Godot now; continuous multi-hex path autotiling may come later.

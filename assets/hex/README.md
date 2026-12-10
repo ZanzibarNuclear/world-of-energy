@@ -46,8 +46,8 @@ Road, driveway, stream, and fence PNGs are **line/path art only** on a transpare
 | `road_ns` / `road_diag` | Grey road bands |
 | `driveway` | Thinner tan branch |
 | `stream_diag` / `stream_ns` | Blue path (+ flow marks on diag) |
-| `fence` | Continuous chain-link mesh (`#c6b99d`) — not dashed |
-| `fence_break` | Continuous chain-link with hole/gap marker |
+| `fence` / `fence_ew` / `fence_ns` | Continuous diamond chain-link mesh (`#d4cbb4`) — not dashed, not posts |
+| `fence_break` | Continuous mesh with hole/gap marker (no brown posts) |
 
 **Godot note:** These overlays are usable **stamps / sprites** for now. Continuous multi-hex path styling (autotile / terrain connections that join cleanly across cells) may still come later.
 
@@ -67,7 +67,7 @@ Road, driveway, stream, and fence PNGs are **line/path art only** on a transpare
 | `building_l` | L-shaped clearing building (top-down) |
 | `bridge` | Arch over stream |
 | `ford` | Stones in water oval |
-| `gate_closed` / `gate_open` | **Sideways roller gate** of the same chain-link fence material (not brown posts) |
+| `gate_closed` / `gate_open` | **One chain-link panel** (same mesh as fence); open = slid aside on the road |
 
 ## Layering rule
 

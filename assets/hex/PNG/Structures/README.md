@@ -8,7 +8,7 @@ Loose transparent sprites for map landmarks. Regenerate via `../../make_pack.py`
 | `building_l.png` | L-shaped clearing building |
 | `bridge.png` | Stream crossing arch |
 | `ford.png` | Stepping stones in water |
-| `gate_closed.png` | Sideways roller gate (chain-link panel closed) |
-| `gate_open.png` | Same panel rolled sideways open |
+| `gate_closed.png` | Single chain-link panel closed across the road |
+| `gate_open.png` | Same panel slid aside (roller / sideways open) |
 
-Gates use the **same fence chain-link material** as `../Overlays/fence.png` — not separate brown posts.
+Gates are **one mesh panel** of the same diamond chain-link as `../Overlays/fence*.png` — not brown posts, not a gap between rail segments.

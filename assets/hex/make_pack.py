@@ -37,9 +37,9 @@ STREAM = (0x5B, 0x8D, 0xC7)
 STREAM_LIGHT = (0x8A, 0xB4, 0xD8)
 ROAD = (0x6C, 0x6F, 0x75)
 DRIVEWAY = (0x8A, 0x7A, 0x62)
-# Part I fence / chain-link (map sample ~#c6b99d)
-FENCE = (0xC6, 0xB9, 0x9D)
-FENCE_DARK = (0xA8, 0x9A, 0x7E)
+# Part I fence / chain-link — light mesh (compound fence on outdoor map)
+FENCE = (0xD4, 0xCB, 0xB4)  # #d4cbb4
+FENCE_DARK = (0xB8, 0xAE, 0x96)  # #b8ae96
 BUILDING = (0x89, 0x84, 0x79)
 BUILDING_ROOF = (0x6A, 0x66, 0x5C)
 BRIDGE = (0x6A, 0x4A, 0x2E)
@@ -277,73 +277,61 @@ def make_ford() -> tuple[str, Image.Image]:
     return "ford", img
 
 
-def draw_chainlink_panel(
-    draw: ImageDraw.ImageDraw,
+def make_chainlink_strip(length: int, band: int = 11) -> Image.Image:
+    """Continuous top-down chain-link: readable diamond lattice between rails. No segment gaps."""
+    length = max(length, band + 2)
+    img = blank(length, band)
+    d = ImageDraw.Draw(img)
+    # Soft mesh fill so the band reads as fabric, not post-and-rail
+    d.rectangle((0, 1, length - 1, band - 2), fill=rgba(FENCE, 55))
+    # Continuous rails
+    d.line([(0, 0), (length - 1, 0)], fill=rgba(FENCE), width=1)
+    d.line([(0, band - 1), (length - 1, band - 1)], fill=rgba(FENCE), width=1)
+    # Diamond lattice — larger cell so diamonds stay readable after rotation
+    cell = 4
+    inner = band - 2
+    for x in range(-inner, length + inner, cell):
+        # \ diagonals
+        d.line([(x, 1), (x + inner, band - 2)], fill=rgba(FENCE), width=1)
+        # / diagonals
+        d.line([(x + inner, 1), (x, band - 2)], fill=rgba(FENCE_DARK), width=1)
+    return img
+
+
+def paste_strip_along(
+    canvas: Image.Image,
     x0: float,
     y0: float,
     x1: float,
     y1: float,
-    half_w: float = 4.0,
+    band: int = 11,
 ) -> None:
-    """Fill a rectangle along (x0,y0)-(x1,y1) with continuous chain-link mesh (same fence material)."""
+    """Paste a continuous chain-link strip from (x0,y0) to (x1,y1)."""
     dx, dy = x1 - x0, y1 - y0
-    length = math.hypot(dx, dy) or 1.0
-    ux, uy = dx / length, dy / length
-    px, py = -uy, ux  # perpendicular
-
-    # Outer rails (continuous)
-    for sign in (-1.0, 1.0):
-        draw.line(
-            [
-                (x0 + px * half_w * sign, y0 + py * half_w * sign),
-                (x1 + px * half_w * sign, y1 + py * half_w * sign),
-            ],
-            fill=rgba(FENCE),
-            width=1,
-        )
-
-    # Diamond / X mesh — continuous, no segment gaps
-    step = 3.5
-    t = 0.0
-    while t <= length:
-        cx = x0 + ux * t
-        cy = y0 + uy * t
-        # short diagonals across the band
-        draw.line(
-            [
-                (cx + px * half_w, cy + py * half_w),
-                (cx - px * half_w + ux * step * 0.5, cy - py * half_w + uy * step * 0.5),
-            ],
-            fill=rgba(FENCE),
-            width=1,
-        )
-        draw.line(
-            [
-                (cx - px * half_w, cy - py * half_w),
-                (cx + px * half_w + ux * step * 0.5, cy + py * half_w + uy * step * 0.5),
-            ],
-            fill=rgba(FENCE_DARK),
-            width=1,
-        )
-        t += step
+    length = int(round(math.hypot(dx, dy)))
+    if length < 2:
+        return
+    strip = make_chainlink_strip(length + 1, band)
+    angle = -math.degrees(math.atan2(dy, dx))
+    # NEAREST keeps diamond lattice crisp (bilinear turned mesh into dots)
+    rotated = strip.rotate(angle, expand=True, resample=Image.Resampling.NEAREST)
+    mx, my = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+    px = int(round(mx - rotated.size[0] / 2.0))
+    py = int(round(my - rotated.size[1] / 2.0))
+    canvas.alpha_composite(rotated, (px, py))
 
 
 def make_gate(open_gate: bool) -> tuple[str, Image.Image]:
-    """Sideways roller gate — same chain-link material as the fence (no brown posts)."""
+    """One chain-link roller panel (same mesh as fence). Closed blocks the road; open slides aside."""
     name = "gate_open" if open_gate else "gate_closed"
-    img = blank(48, 22)
-    d = ImageDraw.Draw(img)
-    # Fence run left / right of the roadway gap
-    draw_chainlink_panel(d, 2, 11, 14, 11, half_w=4.0)
-    draw_chainlink_panel(d, 34, 11, 46, 11, half_w=4.0)
+    panel_w, panel_h = 28, 12
+    panel = make_chainlink_strip(panel_w, panel_h)
+    # Canvas wide enough to show closed (center) vs open (slid right); no flanking fence stubs
+    img = blank(60, 20)
     if open_gate:
-        # Panel rolled sideways to the right, stacked on the fence line
-        draw_chainlink_panel(d, 30, 11, 44, 11, half_w=5.0)
-        # thin roller track hint
-        d.line([(14, 16), (34, 16)], fill=rgba(FENCE_DARK, 160), width=1)
+        img.alpha_composite(panel, (30, 4))
     else:
-        # Panel closed across the gap
-        draw_chainlink_panel(d, 14, 11, 34, 11, half_w=5.0)
+        img.alpha_composite(panel, (16, 4))
     return name, img
 
 
@@ -407,24 +395,36 @@ def overlay_stream_ns(mask: Image.Image) -> Image.Image:
 
 
 def overlay_fence(mask: Image.Image) -> Image.Image:
-    """Continuous chain-link fence (no dashed gaps). Transparent outside the mesh."""
+    """Continuous chain-link (diagonal stamp). Transparent — mesh only, no terrain fill."""
     img = blank(CELL_W, CELL_H)
-    d = ImageDraw.Draw(img)
-    # One continuous NW–SE run
-    draw_chainlink_panel(d, 14, 18, 82, 56, half_w=4.0)
+    paste_strip_along(img, 12, 22, 84, 58, band=11)
+    return clip_hex(img, mask)
+
+
+def overlay_fence_ew(mask: Image.Image) -> Image.Image:
+    """Horizontal continuous chain-link (Part I compound fence runs)."""
+    img = blank(CELL_W, CELL_H)
+    paste_strip_along(img, 8, CELL_H // 2, CELL_W - 8, CELL_H // 2, band=11)
+    return clip_hex(img, mask)
+
+
+def overlay_fence_ns(mask: Image.Image) -> Image.Image:
+    """Vertical continuous chain-link."""
+    img = blank(CELL_W, CELL_H)
+    paste_strip_along(img, CELL_W // 2, 6, CELL_W // 2, CELL_H - 6, band=11)
     return clip_hex(img, mask)
 
 
 def overlay_fence_break(mask: Image.Image) -> Image.Image:
-    """Continuous chain-link with a hole/gap in the middle (Part I 'hole')."""
+    """Continuous chain-link with a hole/gap (Part I 'hole') — mesh stops, no brown posts."""
     img = blank(CELL_W, CELL_H)
+    paste_strip_along(img, 10, 20, 38, 34, band=11)
+    paste_strip_along(img, 58, 44, 86, 58, band=11)
     d = ImageDraw.Draw(img)
-    draw_chainlink_panel(d, 12, 16, 38, 30, half_w=4.0)
-    draw_chainlink_panel(d, 58, 40, 84, 54, half_w=4.0)
-    # Hole marker (legend-style)
-    d.line([(46, 30), (46, 40)], fill=rgba(HOLE), width=2)
-    d.line([(42, 33), (50, 33)], fill=rgba(HOLE), width=2)
-    d.line([(42, 37), (50, 37)], fill=rgba(HOLE), width=2)
+    # Hole marker (legend-style ticks), not fence posts
+    d.line([(46, 32), (46, 42)], fill=rgba(HOLE), width=2)
+    d.line([(42, 35), (50, 35)], fill=rgba(HOLE), width=2)
+    d.line([(42, 39), (50, 39)], fill=rgba(HOLE), width=2)
     return clip_hex(img, mask)
 
 
@@ -436,6 +436,8 @@ def build_overlays(mask: Image.Image) -> list[tuple[str, Image.Image]]:
         ("stream_diag", overlay_stream_diag(mask, flow=True)),
         ("stream_ns", overlay_stream_ns(mask)),
         ("fence", overlay_fence(mask)),
+        ("fence_ew", overlay_fence_ew(mask)),
+        ("fence_ns", overlay_fence_ns(mask)),
         ("fence_break", overlay_fence_break(mask)),
     ]
 
