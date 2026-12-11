@@ -1,8 +1,8 @@
 extends Node2D
 ## Outdoor hex prototype: hidden source, visible cells, fog hints, close and full camera.
 ##
-## Space steps toward the neighbor the figure faces (west at the start).
-## F toggles the full-map pullback. WOE_CAPTURE=1 saves the viewport shots and quits.
+## Each authored neighbor of the current cell is a step. F toggles the full-map pullback.
+## WOE_CAPTURE=1 saves the viewport shots and quits.
 
 const TILE := Vector2i(84, 96)
 const CLOSE_ZOOM := 4.0
@@ -14,7 +14,17 @@ const FOG_SOURCE := 1
 
 ## Even row, so the western neighbor is one cell to the left.
 const START := Vector2i(6, 2)
-const FACING := TileSet.CELL_NEIGHBOR_LEFT_SIDE
+const WEST := TileSet.CELL_NEIGHBOR_LEFT_SIDE
+
+## Pointy-top neighbors. A button and a key are offered only when the hidden map has that cell.
+const DIRECTIONS: Array[Dictionary] = [
+	{"label": "West", "neighbor": TileSet.CELL_NEIGHBOR_LEFT_SIDE, "key": KEY_A},
+	{"label": "Northwest", "neighbor": TileSet.CELL_NEIGHBOR_TOP_LEFT_SIDE, "key": KEY_Q},
+	{"label": "Northeast", "neighbor": TileSet.CELL_NEIGHBOR_TOP_RIGHT_SIDE, "key": KEY_E},
+	{"label": "East", "neighbor": TileSet.CELL_NEIGHBOR_RIGHT_SIDE, "key": KEY_D},
+	{"label": "Southwest", "neighbor": TileSet.CELL_NEIGHBOR_BOTTOM_LEFT_SIDE, "key": KEY_Z},
+	{"label": "Southeast", "neighbor": TileSet.CELL_NEIGHBOR_BOTTOM_RIGHT_SIDE, "key": KEY_C},
+]
 
 ## A westward strip, plus the northwest and southwest cells beside the first step.
 const AUTHORED: Array[Vector2i] = [
@@ -36,21 +46,21 @@ const AUTHORED: Array[Vector2i] = [
 @onready var hints: TileMapLayer = $Hints
 @onready var avatar: Sprite2D = $Avatar
 @onready var camera: Camera2D = $Avatar/Camera2D
-@onready var step_button: Button = $UI/StepButton
 @onready var map_button: Button = $UI/MapButton
 @onready var status_label: Label = $UI/Status
 
 var here := START
 var full := false
 var capturing := false
+var direction_buttons: Array[Button] = []
 
 
 func _ready() -> void:
 	_build_map()
 	_show_cell(here)
 	_place_avatar()
+	_build_directions()
 	_apply_camera()
-	step_button.pressed.connect(step_west)
 	map_button.pressed.connect(toggle_full)
 	if OS.get_environment("WOE_CAPTURE") == "1":
 		capturing = true
@@ -61,19 +71,26 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if capturing:
 		return
-	if event.is_action_pressed("ui_accept"):
-		step_west()
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F:
+	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	var key := event as InputEventKey
+	if key.keycode == KEY_F:
 		toggle_full()
+		return
+	for entry in DIRECTIONS:
+		if key.keycode == int(entry["key"]):
+			_step_toward(entry["neighbor"])
+			return
 
 
-func step_west() -> void:
-	var nxt := source.get_neighbor_cell(here, FACING)
+func _step_toward(neighbor: TileSet.CellNeighbor) -> void:
+	var nxt := source.get_neighbor_cell(here, neighbor)
 	if source.get_cell_source_id(nxt) == -1:
 		return
 	here = nxt
 	_show_cell(here)
 	_place_avatar()
+	_refresh_directions()
 	_apply_camera()
 
 
@@ -95,7 +112,6 @@ func _build_map() -> void:
 	avatar.centered = true
 	avatar.offset = Vector2(0, -tex.get_height() / 2.0)
 	avatar.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	avatar.flip_h = false
 	camera.position_smoothing_enabled = true
 	camera.position_smoothing_speed = 8.0
 
@@ -156,9 +172,41 @@ func _rebuild_hints() -> void:
 		hints.set_cell(neighbor, FOG_SOURCE, Vector2i.ZERO)
 
 
+func _build_directions() -> void:
+	for entry in DIRECTIONS:
+		var button := Button.new()
+		button.text = str(entry["label"])
+		button.focus_mode = Control.FOCUS_NONE
+		button.pressed.connect(_step_toward.bind(entry["neighbor"]))
+		$UI.add_child(button)
+		direction_buttons.append(button)
+	_refresh_directions()
+
+
+func _refresh_directions() -> void:
+	var x := 16.0
+	for i in DIRECTIONS.size():
+		var nxt := source.get_neighbor_cell(here, DIRECTIONS[i]["neighbor"])
+		var offered := source.get_cell_source_id(nxt) != -1
+		var button := direction_buttons[i]
+		button.visible = offered
+		if not offered:
+			continue
+		button.position = Vector2(x, 16)
+		button.size = Vector2(124, 36)
+		x += 132.0
+
+
+func _offered_labels() -> PackedStringArray:
+	var labels := PackedStringArray()
+	for i in DIRECTIONS.size():
+		if direction_buttons[i].visible:
+			labels.append(str(DIRECTIONS[i]["label"]))
+	return labels
+
+
 func _place_avatar() -> void:
 	avatar.position = source.map_to_local(here)
-	avatar.flip_h = FACING == TileSet.CELL_NEIGHBOR_RIGHT_SIDE
 
 
 func _apply_camera() -> void:
@@ -205,13 +253,13 @@ func _fit_zoom(bounds: Rect2) -> float:
 func _run_capture() -> void:
 	DisplayServer.window_set_size(Vector2i(1280, 720))
 	await _shot("01-open-close.png")
-	step_west()
+	_step_toward(WEST)
 	await _shot("02-one-step-close.png")
 	toggle_full()
 	await _shot("03-full-at-stand.png")
 	toggle_full()
 	for _i in 5:
-		step_west()
+		_step_toward(WEST)
 	await _shot("04-later-close.png")
 	toggle_full()
 	await _shot("05-later-full.png")
@@ -229,4 +277,4 @@ func _shot(file_name: String) -> void:
 	var err := image.save_png(path)
 	image.save_png("user://".path_join(file_name))
 	var mid := image.get_pixel(image.get_width() / 2, image.get_height() / 2)
-	print("shot ", file_name, " ", image.get_size(), " err ", err, " mid ", mid, " here ", here, " full ", full, " hints ", hints.get_used_cells(), " shown ", shown.get_used_cells())
+	print("shot ", file_name, " ", image.get_size(), " err ", err, " mid ", mid, " here ", here, " full ", full, " offered ", _offered_labels(), " hints ", hints.get_used_cells(), " shown ", shown.get_used_cells())

@@ -18,17 +18,10 @@ visible = false
 
 [node name="UI" type="CanvasLayer" parent="."]
 
-[node name="StepButton" type="Button" parent="UI"]
-offset_left = 16.0
-offset_top = 16.0
-offset_right = 168.0
-offset_bottom = 52.0
-text = "Step west"
-
 [node name="MapButton" type="Button" parent="UI"]
-offset_left = 180.0
+offset_left = 1120.0
 offset_top = 16.0
-offset_right = 332.0
+offset_right = 1264.0
 offset_bottom = 52.0
 text = "Full map"
 

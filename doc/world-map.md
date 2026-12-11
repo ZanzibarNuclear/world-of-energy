@@ -122,7 +122,7 @@ The beta draws each unknown neighbor as a whole dark hex with a "?". The port us
 1. Recreate the pointy-top terrain and one fog hex in `assets/hex` (`make_pack.py`: vertex at the top, cell 84×96, TileSet recorded as Hexagon, Horizontal, Stacked). The fog image is a misty pattern clipped to the hex, with transparent corners. Leave decor and structures alone.
 2. Add the stick-figure PNG next to the Godot scene, not on the terrain sheet.
 3. In `godot/woe-2d`, replace the title card with a dark background, a hidden source `TileMapLayer` painted with a few pointy cells, a visible layer, a hint layer, the `Sprite2D`, and a `Camera2D` child of the sprite.
-4. On each step, copy the entered cell and rebuild hints, as in section 1. Keys or a debug function are enough. One key steps toward the neighbor the figure faces. Another toggles the full-map framing in section 4.
+4. On each step, copy the entered cell and rebuild hints, as in section 1. Offer every authored neighbor of the current cell from the hidden map. A direction with no cell is not offered. Another control toggles the full-map framing in section 4.
 5. Save four viewport PNGs from a script, described below. Do not add overlays, a legend, or a clock for this pass.
 
 **How a cloud agent runs it.** This machine does not have a Godot binary. The project asks for 4.7 (`godot/woe-2d/project.godot`, GL Compatibility). Install the Godot 4.7 Linux build, then run the prototype under a virtual display. `godot --headless` uses a dummy display and does not draw the map, so a black image is a failed capture, not a passed reveal.
@@ -137,4 +137,4 @@ Read the PNGs. The opening should show one terrain hex, the figure on it facing 
 
 Iterate on what the shots get wrong. One mismatch at a time: flat tops, fog drawn as a rectangle or a flat fill, the previous cell disappearing, the full map framing the hidden source, the figure off the cell, close and full differing on the first steps, or a black capture from the dummy display. Re-run the same four shots after each fix.
 
-`godot/woe-2d` is that prototype. Space (or Step west) walks toward the western neighbor. F (or Full map) toggles the pullback. With `WOE_CAPTURE=1` the scene saves the shots under `user://` and `res://shots/`.
+`godot/woe-2d` is that prototype. The steps on offer are the authored neighbors of the current cell. F (or Full map) toggles the pullback. With `WOE_CAPTURE=1` the scene saves the shots under `user://` and `res://shots/`.
