@@ -34,7 +34,7 @@ This is the most promising option of the three. We are intentionally avoiding ot
 
 Artwork is kept under `assets/`. There you can find the artifacts used in the game so far, as well as an attempt to create 3D models. As we generate more images, sounds, and so on, gather them here.
 
-Our godot projects (assuming more than one prototype) live under `godot/`. A hello-world using Bevy is found under `woe-engine/`, though it ought to move under a bevy directory alongside godot. We may add an area for `fyrox/` at some point to give it a shake.
+Our godot projects (assuming more than one prototype) live under `godot/`. A hello-world using Bevy is found under `bevy/hello-world/`. We may add an area for `fyrox/` at some point to give it a shake.
 
 ## Objectives
 
