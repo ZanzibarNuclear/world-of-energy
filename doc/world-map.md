@@ -63,7 +63,7 @@ The 4.7 manual does not use the words "pointy-top" or "flat-top". These settings
 
 ## Tilesheet
 
-The source art is `assets/hex` on `main` of [world-of-energy](https://github.com/ZanzibarNuclear/world-of-energy), commit `6c20602` (11:04 AM Pacific, 2026-12-11). Those sheets are flat-top, and that orientation is wrong. The beta map is pointy-top. The plan is to recreate this pack as pointy-top hexes. The images are not rebuilt in this step.
+The source art is `assets/hex` on `main` of [world-of-energy](https://github.com/ZanzibarNuclear/world-of-energy), commit `6c20602` (11:04 AM Pacific, 2026-12-11). Those sheets are flat-top, and that orientation is wrong. The beta map is pointy-top. The plan is to recreate this pack as pointy-top hexes. `assets/hex/make_pack.py` redraws them (vertex at the top, cell 84×96). It does not rotate the old flat PNGs.
 
 What is on disk now, so the recreate has a measured starting point:
 
@@ -136,3 +136,5 @@ The prototype script waits until a frame has drawn, then saves `get_viewport().g
 Read the PNGs. The opening should show one terrain hex, the figure on it facing west, fog-pattern hints only on authored neighbors, and empty dark ground elsewhere. The fog should read as mist inside a hex, not a gray box and not a "?". After the step west, the first hex stays, the figure stands on the new hex, and the hint ring is the new neighbors. The full map at that stand should match the close view, because almost nothing is revealed. After several steps the close view stays tight on the figure and the full map shows every entered hex and none of the hidden source. Pointy tops, not the old flat 96×84 tiles.
 
 Iterate on what the shots get wrong. One mismatch at a time: flat tops, fog drawn as a rectangle or a flat fill, the previous cell disappearing, the full map framing the hidden source, the figure off the cell, close and full differing on the first steps, or a black capture from the dummy display. Re-run the same four shots after each fix.
+
+`godot/woe-2d` is that prototype. Space (or Step west) walks toward the western neighbor. F (or Full map) toggles the pullback. With `WOE_CAPTURE=1` the scene saves the shots under `user://` and `res://shots/`.
