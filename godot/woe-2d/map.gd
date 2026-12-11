@@ -17,8 +17,8 @@ const ROCKY := Vector2i(2, 0)
 const TERRAIN_SOURCE := 0
 const FOG_SOURCE := 1
 
-## Even row, so the western neighbor is one cell to the left.
-const START := Vector2i(6, 2)
+## Origin, on an odd row, so its only authored neighbor is one cell to the west.
+const START := Vector2i(4, 3)
 const WEST := TileSet.CELL_NEIGHBOR_LEFT_SIDE
 
 ## Pointy-top neighbors. A button and a key are offered only when the hidden map has that cell.
@@ -31,19 +31,23 @@ const DIRECTIONS: Array[Dictionary] = [
 	{"label": "Southeast", "neighbor": TileSet.CELL_NEIGHBOR_BOTTOM_RIGHT_SIDE, "key": KEY_C},
 ]
 
-## A westward strip, plus the northwest and southwest cells beside the first step.
+## Beta outdoor cluster in Godot horizontal hex cells. +x is east, +y is south.
+## Axial (q, r) from the live map, with +r north, converted without changing parity.
 const AUTHORED: Array[Vector2i] = [
-	Vector2i(6, 2),
-	Vector2i(5, 2),
-	Vector2i(4, 2),
-	Vector2i(4, 1),
-	Vector2i(4, 3),
-	Vector2i(3, 2),
-	Vector2i(2, 2),
-	Vector2i(1, 2),
-	Vector2i(0, 2),
-	Vector2i(0, 1),
-	Vector2i(0, 3),
+	Vector2i(0, 1), # upper-gorge
+	Vector2i(1, 1), # road-fork
+	Vector2i(0, 2), # lower-gorge
+	Vector2i(1, 2), # gate-woods
+	Vector2i(2, 2), # north-bend
+	Vector2i(3, 2), # far-pines
+	Vector2i(0, 3), # the-flats
+	Vector2i(1, 3), # west-slope
+	Vector2i(2, 3), # center-pines
+	Vector2i(3, 3), # east-pines
+	Vector2i(4, 3), # origin
+	Vector2i(1, 4), # utility-yard
+	Vector2i(2, 4), # south-pines
+	Vector2i(3, 4), # lower-stand
 ]
 
 @onready var source: TileMapLayer = $Source
@@ -142,9 +146,9 @@ func _make_tileset() -> TileSet:
 
 
 func _atlas_for(cell: Vector2i) -> Vector2i:
-	if cell == Vector2i(3, 2):
+	if cell == Vector2i(1, 4):
 		return CLEARING
-	if cell == Vector2i(1, 2):
+	if cell == Vector2i(0, 1):
 		return ROCKY
 	return FOREST
 
@@ -255,12 +259,65 @@ func _run_capture() -> void:
 	toggle_full()
 	await _shot("03-full-at-stand.png")
 	toggle_full()
-	for _i in 5:
-		_step_toward(WEST)
+	_explore_all()
 	await _shot("04-later-close.png")
 	toggle_full()
 	await _shot("05-later-full.png")
 	get_tree().quit()
+
+
+func _explore_all() -> void:
+	while true:
+		var hidden: Variant = _next_hidden()
+		if hidden == null:
+			return
+		for step_cell in _path_to(hidden):
+			_step_to(step_cell)
+
+
+func _next_hidden() -> Variant:
+	for cell in source.get_used_cells():
+		if shown.get_cell_source_id(cell) == -1:
+			return cell
+	return null
+
+
+func _path_to(target: Vector2i) -> Array[Vector2i]:
+	var queue: Array[Vector2i] = [here]
+	var came := {here: here}
+	while not queue.is_empty():
+		var cell: Vector2i = queue.pop_front()
+		if cell == target:
+			break
+		for nxt in _authored_neighbors(cell):
+			if came.has(nxt):
+				continue
+			came[nxt] = cell
+			queue.append(nxt)
+	var path: Array[Vector2i] = []
+	if not came.has(target):
+		return path
+	var cursor: Vector2i = target
+	while cursor != here:
+		path.push_front(cursor)
+		cursor = came[cursor]
+	return path
+
+
+func _authored_neighbors(cell: Vector2i) -> Array[Vector2i]:
+	var found: Array[Vector2i] = []
+	for entry in DIRECTIONS:
+		var nxt: Vector2i = source.get_neighbor_cell(cell, entry["neighbor"])
+		if source.get_cell_source_id(nxt) != -1:
+			found.append(nxt)
+	return found
+
+
+func _step_to(cell: Vector2i) -> void:
+	for entry in DIRECTIONS:
+		if source.get_neighbor_cell(here, entry["neighbor"]) == cell:
+			_step_toward(entry["neighbor"])
+			return
 
 
 func _shot(file_name: String) -> void:
