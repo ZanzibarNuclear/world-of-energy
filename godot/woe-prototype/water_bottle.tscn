@@ -1,0 +1,8 @@
+[gd_scene format=3 uid="uid://bso7cqxwn8atm"]
+
+[ext_resource type="Texture2D" uid="uid://cgs6jrjuh00sd" path="res://bubbling-spring-water.png" id="1_f876o"]
+
+[node name="WaterBottle" type="Node2D" unique_id=711105080]
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=2071073279]
+texture = ExtResource("1_f876o")

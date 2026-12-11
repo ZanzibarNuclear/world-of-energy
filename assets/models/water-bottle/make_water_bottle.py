@@ -988,29 +988,13 @@ def main():
     print(f"  {'total':10} {total}")
 
     ROOT.mkdir(parents=True, exist_ok=True)
-    # Game export first (meshes only; no lights / softboxes / backdrop).
-    hide_for_export = []
-    for obj in bpy.data.objects:
-        if obj.type == "LIGHT" or any(k in obj.name for k in ("Backdrop", "BoxL", "BoxR", "BoxF")):
-            hide_for_export.append(obj)
-            obj.hide_render = True
-            obj.hide_viewport = True
-    bpy.ops.export_scene.gltf(
-        filepath=str(GLB_PATH),
-        export_format="GLB",
-        export_apply=True,
-        export_yup=True,
-        export_materials="EXPORT",
-        export_cameras=False,
-        export_lights=False,
-        export_texcoords=True,
-        export_normals=True,
-        use_visible=True,
-    )
+    # Game export: meshes only, textures embedded as Basis Universal (KTX2).
+    import sys
+    sys.path.insert(0, str(ROOT.parent))
+    from export_glb_basis import export_glb_basis
+
+    export_glb_basis(GLB_PATH)
     print(f"wrote {GLB_PATH}")
-    for obj in hide_for_export:
-        obj.hide_render = False
-        obj.hide_viewport = False
 
     # Install the product-shot rig into the .blend (edit lights stay for Material Preview).
     prepare_preview_rig()

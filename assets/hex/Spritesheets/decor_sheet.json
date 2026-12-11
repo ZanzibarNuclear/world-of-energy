@@ -1,0 +1,74 @@
+{
+  "image": "decor_sheet.png",
+  "orientation": "flat-top",
+  "frame_width": 45,
+  "frame_height": 35,
+  "columns": 4,
+  "rows": 2,
+  "frames": [
+    {
+      "name": "pine_small",
+      "filename": "pine_small.png",
+      "x": 0,
+      "y": 0,
+      "width": 45,
+      "height": 35
+    },
+    {
+      "name": "pine_medium",
+      "filename": "pine_medium.png",
+      "x": 45,
+      "y": 0,
+      "width": 45,
+      "height": 35
+    },
+    {
+      "name": "pine_tall",
+      "filename": "pine_tall.png",
+      "x": 90,
+      "y": 0,
+      "width": 45,
+      "height": 35
+    },
+    {
+      "name": "pine_cluster_3",
+      "filename": "pine_cluster_3.png",
+      "x": 135,
+      "y": 0,
+      "width": 45,
+      "height": 35
+    },
+    {
+      "name": "pine_cluster_5",
+      "filename": "pine_cluster_5.png",
+      "x": 0,
+      "y": 35,
+      "width": 45,
+      "height": 35
+    },
+    {
+      "name": "rocks_small",
+      "filename": "rocks_small.png",
+      "x": 45,
+      "y": 35,
+      "width": 45,
+      "height": 35
+    },
+    {
+      "name": "rocks_cluster",
+      "filename": "rocks_cluster.png",
+      "x": 90,
+      "y": 35,
+      "width": 45,
+      "height": 35
+    },
+    {
+      "name": "rocks_gorge",
+      "filename": "rocks_gorge.png",
+      "x": 135,
+      "y": 35,
+      "width": 45,
+      "height": 35
+    }
+  ]
+}

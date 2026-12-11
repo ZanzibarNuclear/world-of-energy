@@ -1,0 +1,44 @@
+{
+  "image": "terrain_sheet.png",
+  "orientation": "flat-top",
+  "frame_width": 96,
+  "frame_height": 84,
+  "columns": 3,
+  "rows": 1,
+  "frames": [
+    {
+      "name": "forest",
+      "filename": "forest.png",
+      "x": 0,
+      "y": 0,
+      "width": 96,
+      "height": 84
+    },
+    {
+      "name": "clearing",
+      "filename": "clearing.png",
+      "x": 96,
+      "y": 0,
+      "width": 96,
+      "height": 84
+    },
+    {
+      "name": "rocky_gorge",
+      "filename": "rocky_gorge.png",
+      "x": 192,
+      "y": 0,
+      "width": 96,
+      "height": 84
+    }
+  ],
+  "godot": {
+    "tile_shape": "Hexagon",
+    "tile_offset_axis": "Vertical",
+    "tile_size": [
+      96,
+      84
+    ]
+  },
+  "cell_width": 96,
+  "cell_height": 84
+}

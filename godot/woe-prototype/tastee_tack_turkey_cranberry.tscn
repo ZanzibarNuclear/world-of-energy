@@ -1,0 +1,8 @@
+[gd_scene format=3 uid="uid://bn3ws162t1ir3"]
+
+[ext_resource type="PackedScene" uid="uid://cirbi1mmc35j2" path="res://artifacts/turkey-cranberry.glb" id="1_nliop"]
+
+[node name="TasteeTackTurkeyCranberry" type="Node3D" unique_id=761191361]
+
+[node name="TasteeTackTurkeyCran" parent="." unique_id=1131092414 instance=ExtResource("1_nliop")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.122295976, 0, -0.17771316)

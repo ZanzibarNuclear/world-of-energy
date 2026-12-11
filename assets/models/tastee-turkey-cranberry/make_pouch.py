@@ -549,17 +549,11 @@ def main():
 
     ROOT.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_PATH))
-    bpy.ops.export_scene.gltf(
-        filepath=str(GLB_PATH),
-        export_format="GLB",
-        export_apply=True,
-        export_yup=True,
-        export_materials="EXPORT",
-        export_cameras=False,
-        export_lights=False,
-        export_texcoords=True,
-        export_normals=True,
-    )
+    import sys
+    sys.path.insert(0, str(ROOT.parent))
+    from export_glb_basis import export_glb_basis
+
+    export_glb_basis(GLB_PATH)
     print(f"wrote {BLEND_PATH}")
     print(f"wrote {GLB_PATH}")
 
