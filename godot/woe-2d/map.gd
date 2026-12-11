@@ -4,8 +4,13 @@ extends Node2D
 ## Each authored neighbor of the current cell is a step. F toggles the full-map pullback.
 ## WOE_CAPTURE=1 saves the viewport shots and quits.
 
-const TILE := Vector2i(84, 96)
 const CLOSE_ZOOM := 4.0
+
+@export_group("Art")
+@export var terrain_sheet: Texture2D
+@export var fog_texture: Texture2D
+@export var tile_size := Vector2i(84, 96)
+@export var terrain_columns := 3
 const FOREST := Vector2i(0, 0)
 const CLEARING := Vector2i(1, 0)
 const ROCKY := Vector2i(2, 0)
@@ -104,16 +109,8 @@ func _build_map() -> void:
 	source.tile_set = tiles
 	shown.tile_set = tiles
 	hints.tile_set = tiles
-	source.visible = false
 	for cell in AUTHORED:
 		source.set_cell(cell, TERRAIN_SOURCE, _atlas_for(cell))
-	var tex := load("res://art/avatar.png") as Texture2D
-	avatar.texture = tex
-	avatar.centered = true
-	avatar.offset = Vector2(0, -tex.get_height() / 2.0)
-	avatar.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	camera.position_smoothing_enabled = true
-	camera.position_smoothing_speed = 8.0
 
 
 func _make_tileset() -> TileSet:
@@ -121,21 +118,21 @@ func _make_tileset() -> TileSet:
 	tiles.tile_shape = TileSet.TILE_SHAPE_HEXAGON
 	tiles.tile_offset_axis = TileSet.TILE_OFFSET_AXIS_HORIZONTAL
 	tiles.tile_layout = TileSet.TILE_LAYOUT_STACKED
-	tiles.tile_size = TILE
+	tiles.tile_size = tile_size
 
 	var terrain := TileSetAtlasSource.new()
-	terrain.texture = load("res://art/terrain_sheet.png")
-	terrain.texture_region_size = TILE
+	terrain.texture = terrain_sheet
+	terrain.texture_region_size = tile_size
 	terrain.margins = Vector2i.ZERO
 	terrain.separation = Vector2i.ZERO
 	terrain.use_texture_padding = true
-	for column in 3:
+	for column in terrain_columns:
 		terrain.create_tile(Vector2i(column, 0))
 	tiles.add_source(terrain, TERRAIN_SOURCE)
 
 	var fog := TileSetAtlasSource.new()
-	fog.texture = load("res://art/fog.png")
-	fog.texture_region_size = TILE
+	fog.texture = fog_texture
+	fog.texture_region_size = tile_size
 	fog.margins = Vector2i.ZERO
 	fog.separation = Vector2i.ZERO
 	fog.use_texture_padding = true
@@ -232,10 +229,10 @@ func _pulls_back() -> bool:
 func _cell_bounds(layer: TileMapLayer) -> Rect2:
 	var cells := layer.get_used_cells()
 	if cells.is_empty():
-		return Rect2(avatar.position, Vector2(TILE))
+		return Rect2(avatar.position, Vector2(tile_size))
 	var min_point := Vector2(INF, INF)
 	var max_point := Vector2(-INF, -INF)
-	var half := Vector2(TILE) * 0.5
+	var half := Vector2(tile_size) * 0.5
 	for cell in cells:
 		var center: Vector2 = layer.map_to_local(cell)
 		min_point = min_point.min(center - half)

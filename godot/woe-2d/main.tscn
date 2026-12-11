@@ -1,9 +1,16 @@
-[gd_scene load_steps=2 format=3 uid="uid://bwoe2dmain00"]
+[gd_scene load_steps=5 format=3 uid="uid://bwoe2dmain00"]
 
-[ext_resource type="Script" path="res://map.gd" id="1_map"]
+[ext_resource type="Script" uid="uid://bgidjfbv5tb25" path="res://map.gd" id="1_map"]
+[ext_resource type="Texture2D" uid="uid://drpa7clwaclfw" path="res://art/terrain_sheet.png" id="2_terrain"]
+[ext_resource type="Texture2D" uid="uid://bj0w2m8q8b53f" path="res://art/fog.png" id="3_fog"]
+[ext_resource type="Texture2D" uid="uid://cbto03ple7kky" path="res://art/avatar.png" id="4_avatar"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_map")
+terrain_sheet = ExtResource("2_terrain")
+fog_texture = ExtResource("3_fog")
+tile_size = Vector2i(84, 96)
+terrain_columns = 3
 
 [node name="Source" type="TileMapLayer" parent="."]
 visible = false
@@ -13,8 +20,13 @@ visible = false
 [node name="Hints" type="TileMapLayer" parent="."]
 
 [node name="Avatar" type="Sprite2D" parent="."]
+texture_filter = 1
+texture = ExtResource("4_avatar")
+offset = Vector2(0, -22)
 
 [node name="Camera2D" type="Camera2D" parent="Avatar"]
+position_smoothing_enabled = true
+position_smoothing_speed = 8.0
 
 [node name="UI" type="CanvasLayer" parent="."]
 
