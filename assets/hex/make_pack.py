@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Generate WoE flat-top hex pack (Kenney-style layout, Part I outdoor style).
+"""Generate the WoE pointy-top hex pack (Kenney-style layout, Part I outdoor style).
 
-Writes Terrain / Decor / Structures / Overlays loose PNGs plus Spritesheets.
+Terrain and fog are redrawn with a vertex at the top. Existing flat-top PNGs
+are not rotated. Decor and structure sprites are not hexes; this script still
+emits them so one command rebuilds the pack.
+
 Regenerate:  cd assets/hex && python3 make_pack.py
 """
 
@@ -9,6 +12,7 @@ from __future__ import annotations
 
 import json
 import math
+import random
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -20,9 +24,14 @@ STRUCT_DIR = ROOT / "PNG" / "Structures"
 OVERLAY_DIR = ROOT / "PNG" / "Overlays"
 SHEET_DIR = ROOT / "Spritesheets"
 
-CELL_W = 96
-CELL_H = 84
-HEX_R = CELL_W / 2.0
+# Pointy-top cell: 84 flat-to-flat, 96 point-to-point. Radius to the top vertex is 48.
+# Godot Horizontal hexagon uses this tile size. Do not rotate the old 96×84 flats.
+CELL_W = 84
+CELL_H = 96
+HEX_R = CELL_H / 2.0
+# Overlay paths were sketched in the old flat cell. Scale them into this one.
+DESIGN_W = 96.0
+DESIGN_H = 84.0
 
 # Part I outdoor palette (legend + map samples)
 FOREST = (0x5A, 0x7D, 0x5A)
@@ -53,22 +62,39 @@ TERRAIN: list[tuple[str, tuple[int, int, int]]] = [
 
 
 def hex_points(cx: float, cy: float, r: float = HEX_R) -> list[tuple[float, float]]:
+    """Pointy-top hex, vertex on top, matching Godot's Horizontal hexagon.
+
+    The beta starts at 60*i-30 degrees (a vertex at the top). Godot's tile
+    polygon is that same shape stretched to the tile rectangle, with shoulders
+    a quarter of the way down each side. `r` is the point-to-center radius the
+    plan names (48); the vertices sit on the cell edges so neighboring tiles meet.
+    """
+    del r
+    left, right = cx - CELL_W / 2.0, cx + CELL_W / 2.0 - 1.0
+    top, bot = cy - CELL_H / 2.0, cy + CELL_H / 2.0 - 1.0
+    mid_x = (left + right) / 2.0
+    mid_y = (top + bot) / 2.0
+    shoulder = (bot - top) / 4.0
     return [
-        (cx + r * math.cos(math.radians(60 * i)), cy + r * math.sin(math.radians(60 * i)))
-        for i in range(6)
+        (mid_x, top),
+        (left, mid_y - shoulder),
+        (left, mid_y + shoulder),
+        (mid_x, bot),
+        (right, mid_y + shoulder),
+        (right, mid_y - shoulder),
     ]
 
 
 def make_hex_mask(w: int = CELL_W, h: int = CELL_H) -> Image.Image:
     mask = Image.new("L", (w, h), 0)
     draw = ImageDraw.Draw(mask)
-    draw.polygon(hex_points(w / 2.0, h / 2.0, min(w, h * 2 / math.sqrt(3)) / 2.0 - 0.5), fill=255)
-    # Prefer exact flat-top for standard cell
-    if w == CELL_W and h == CELL_H:
-        mask = Image.new("L", (w, h), 0)
-        draw = ImageDraw.Draw(mask)
-        draw.polygon(hex_points(w / 2.0, h / 2.0, HEX_R - 0.5), fill=255)
+    draw.polygon(hex_points(w / 2.0, h / 2.0), fill=255)
     return mask
+
+
+def dp(x: float, y: float) -> tuple[float, float]:
+    """Map a point from the old flat-cell sketch into the pointy cell."""
+    return (x * CELL_W / DESIGN_W, y * CELL_H / DESIGN_H)
 
 
 def solid_hex(color: tuple[int, int, int], mask: Image.Image) -> Image.Image:
@@ -95,6 +121,58 @@ def clip_hex(img: Image.Image, mask: Image.Image | None = None) -> Image.Image:
 
 def rgba(c: tuple[int, int, int], a: int = 255) -> tuple[int, int, int, int]:
     return (*c, a)
+
+
+def make_fog(mask: Image.Image) -> Image.Image:
+    """Mist inside the pointy hex. Rectangle corners stay clear."""
+    rng = random.Random(2126)
+    mist = Image.new("RGBA", (CELL_W, CELL_H), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(mist)
+    for _ in range(36):
+        cx = rng.uniform(6, CELL_W - 6)
+        cy = rng.uniform(6, CELL_H - 6)
+        rx = rng.uniform(8, 24)
+        ry = rng.uniform(6, 20)
+        tone = rng.randint(148, 214)
+        alpha = rng.randint(28, 115)
+        draw.ellipse(
+            (cx - rx, cy - ry, cx + rx, cy + ry),
+            fill=(tone - 18, tone - 4, tone + 10, alpha),
+        )
+    for _ in range(8):
+        cx = rng.uniform(18, CELL_W - 18)
+        cy = rng.uniform(20, CELL_H - 20)
+        draw.arc(
+            (cx - 16, cy - 10, cx + 16, cy + 10),
+            start=rng.randint(0, 180),
+            end=rng.randint(200, 340),
+            fill=(230, 236, 240, rng.randint(70, 140)),
+            width=2,
+        )
+    img = clip_hex(mist, mask)
+    edge = Image.new("RGBA", (CELL_W, CELL_H), (0, 0, 0, 0))
+    edge_draw = ImageDraw.Draw(edge)
+    pts = hex_points(CELL_W / 2.0, CELL_H / 2.0)
+    edge_draw.line(pts + [pts[0]], fill=(214, 224, 230, 150), width=2)
+    img.alpha_composite(clip_hex(edge, mask))
+    return img
+
+
+def assert_hex_corners(img: Image.Image, label: str) -> None:
+    corners = (
+        (0, 0),
+        (CELL_W - 1, 0),
+        (0, CELL_H - 1),
+        (CELL_W - 1, CELL_H - 1),
+    )
+    for x, y in corners:
+        alpha = img.getpixel((x, y))[3]
+        if alpha != 0:
+            raise SystemExit(f"{label} corner ({x},{y}) is not clear (alpha {alpha})")
+    if img.getpixel((CELL_W // 2, CELL_H // 2))[3] == 0:
+        raise SystemExit(f"{label} center is empty")
+    if img.getpixel((CELL_W // 2, 1))[3] == 0:
+        raise SystemExit(f"{label} has no top vertex")
 
 
 # --- Decor -----------------------------------------------------------------
@@ -363,24 +441,24 @@ def overlay_road_ns(mask: Image.Image) -> Image.Image:
 
 
 def overlay_road_diag(mask: Image.Image) -> Image.Image:
-    """NW–SE road through flat-top hex."""
+    """NW–SE road through the pointy hex."""
     img = blank(CELL_W, CELL_H)
     d = ImageDraw.Draw(img)
-    d.line([(14, 18), (82, 66)], fill=rgba(ROAD), width=9)
+    d.line([dp(14, 18), dp(82, 66)], fill=rgba(ROAD), width=9)
     return clip_hex(img, mask)
 
 
 def overlay_driveway(mask: Image.Image) -> Image.Image:
     img = blank(CELL_W, CELL_H)
     d = ImageDraw.Draw(img)
-    d.line([(48, 10), (48, 40), (70, 68)], fill=rgba(DRIVEWAY), width=6)
+    d.line([dp(48, 10), dp(48, 40), dp(70, 68)], fill=rgba(DRIVEWAY), width=6)
     return clip_hex(img, mask)
 
 
 def overlay_stream_diag(mask: Image.Image, flow: bool = True) -> Image.Image:
     img = blank(CELL_W, CELL_H)
     d = ImageDraw.Draw(img)
-    path = [(12, 22), (32, 34), (48, 42), (64, 52), (84, 62)]
+    path = [dp(x, y) for x, y in ((12, 22), (32, 34), (48, 42), (64, 52), (84, 62))]
     d.line(path, fill=rgba(STREAM), width=5)
     d.line(path, fill=rgba(STREAM_LIGHT, 180), width=2)
     if flow:
@@ -394,7 +472,7 @@ def overlay_stream_diag(mask: Image.Image, flow: bool = True) -> Image.Image:
 def overlay_stream_ns(mask: Image.Image) -> Image.Image:
     img = blank(CELL_W, CELL_H)
     d = ImageDraw.Draw(img)
-    path = [(44, 6), (48, 28), (46, 50), (50, 78)]
+    path = [dp(x, y) for x, y in ((44, 6), (48, 28), (46, 50), (50, 78))]
     d.line(path, fill=rgba(STREAM), width=5)
     d.line(path, fill=rgba(STREAM_LIGHT, 160), width=2)
     return clip_hex(img, mask)
@@ -403,7 +481,7 @@ def overlay_stream_ns(mask: Image.Image) -> Image.Image:
 def overlay_fence(mask: Image.Image) -> Image.Image:
     """Continuous chain-link (diagonal stamp). Transparent — mesh only, no terrain fill."""
     img = blank(CELL_W, CELL_H)
-    paste_strip_along(img, 12, 22, 84, 58, band=11)
+    paste_strip_along(img, *dp(12, 22), *dp(84, 58), band=11)
     return clip_hex(img, mask)
 
 
@@ -424,13 +502,13 @@ def overlay_fence_ns(mask: Image.Image) -> Image.Image:
 def overlay_fence_break(mask: Image.Image) -> Image.Image:
     """Continuous chain-link with a hole/gap (Part I 'hole') — mesh stops, no brown posts."""
     img = blank(CELL_W, CELL_H)
-    paste_strip_along(img, 10, 20, 38, 34, band=11)
-    paste_strip_along(img, 58, 44, 86, 58, band=11)
+    paste_strip_along(img, *dp(10, 20), *dp(38, 34), band=11)
+    paste_strip_along(img, *dp(58, 44), *dp(86, 58), band=11)
     d = ImageDraw.Draw(img)
     # Hole marker (legend-style ticks), not fence posts
-    d.line([(46, 32), (46, 42)], fill=rgba(HOLE), width=2)
-    d.line([(42, 35), (50, 35)], fill=rgba(HOLE), width=2)
-    d.line([(42, 39), (50, 39)], fill=rgba(HOLE), width=2)
+    d.line([dp(46, 32), dp(46, 42)], fill=rgba(HOLE), width=2)
+    d.line([dp(42, 35), dp(50, 35)], fill=rgba(HOLE), width=2)
+    d.line([dp(42, 39), dp(50, 39)], fill=rgba(HOLE), width=2)
     return clip_hex(img, mask)
 
 
@@ -506,7 +584,7 @@ def pack_sheet(
 
     meta = {
         "image": f"{name}.png",
-        "orientation": "flat-top",
+        "orientation": "pointy-top" if cell == (CELL_W, CELL_H) else "sprite",
         "frame_width": max_w,
         "frame_height": max_h,
         "columns": cols,
@@ -516,7 +594,7 @@ def pack_sheet(
     if cell == (CELL_W, CELL_H):
         meta["godot"] = {
             "tile_shape": "Hexagon",
-            "tile_offset_axis": "Vertical",
+            "tile_offset_axis": "Horizontal",
             "tile_size": [CELL_W, CELL_H],
         }
         meta["cell_width"] = CELL_W
@@ -628,8 +706,16 @@ def main() -> None:
 
     # Terrain
     terrain_items = [(name, solid_hex(color, mask)) for name, color in TERRAIN]
+    for name, img in terrain_items:
+        assert_hex_corners(img, name)
     save_loose(TERRAIN_DIR, terrain_items)
     pack_sheet("terrain_sheet", terrain_items, cell=(CELL_W, CELL_H), cols=3)
+
+    fog_dir = ROOT / "PNG" / "Fog"
+    fog = make_fog(mask)
+    assert_hex_corners(fog, "fog")
+    save_loose(fog_dir, [("fog", fog)])
+    pack_sheet("fog_sheet", [("fog", fog)], cell=(CELL_W, CELL_H), cols=1)
 
     # Decor
     decor_items = build_decor()

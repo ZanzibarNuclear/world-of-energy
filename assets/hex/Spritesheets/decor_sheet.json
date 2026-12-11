@@ -1,6 +1,6 @@
 {
   "image": "decor_sheet.png",
-  "orientation": "flat-top",
+  "orientation": "sprite",
   "frame_width": 45,
   "frame_height": 35,
   "columns": 4,

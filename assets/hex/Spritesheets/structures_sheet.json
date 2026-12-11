@@ -1,6 +1,6 @@
 {
   "image": "structures_sheet.png",
-  "orientation": "flat-top",
+  "orientation": "sprite",
   "frame_width": 72,
   "frame_height": 32,
   "columns": 3,
