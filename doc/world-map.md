@@ -92,9 +92,9 @@ No sheet was rebuilt here, and none of the source images were changed.
 
 ## Avatar
 
-The avatar is its own image, not a cell on the tilesheet. A tilesheet cell is a hex of terrain. The figure walks from cell to cell, sits on top of the tile, and is not clipped to the hex. A `Sprite2D` with one PNG does that. The beta figure is a stick: round head, straight body, a horizontal arm line, and two legs. Draw that, with the feet at the texture origin, and add a small mark on one side of the head so "facing west" is visible. The beta drawing is symmetric, so without that mark the direction is only which neighbor is hinted.
+The avatar is its own image, not a cell on the tilesheet. A tilesheet cell is a hex of terrain. The figure walks from cell to cell, sits on top of the tile, and is not clipped to the hex. A `Sprite2D` with one PNG does that. The beta figure is a stick: round head, straight body, a horizontal arm line, and two legs. Draw that, with the feet at the texture origin. No direction marker. The offered neighbors show where a step can go.
 
-Place the sprite at `map_to_local` of the current cell. At the start that cell is the first one, and the figure faces the western neighbor. `flip_h` is enough to turn the mark east or west. The other four facings can wait. `Camera2D` is a child of this sprite, so the close view follows the figure.
+Place the sprite at `map_to_local` of the current cell. `Camera2D` is a child of this sprite, so the close view follows the figure.
 
 ## What can change
 
@@ -107,7 +107,7 @@ The beta draws each unknown neighbor as a whole dark hex with a "?". The port us
 - Walking reveals the cell they enter, and that cell stays shown. Newly adjacent unentered cells pick up the hint. Already shown cells stay shown.
 - Close play follows the avatar. The full map is an optional pullback of that same view. With only a few cells revealed, they match.
 - A later part of the story can add cells past the current edge of this same map.
-- The avatar is a stick-figure sprite on the current cell, facing the western neighbor at the start.
+- The avatar is a stick-figure sprite on the current cell, with no direction marker.
 
 ## Prototype
 
@@ -133,7 +133,7 @@ xvfb-run -a godot --path godot/woe-2d --quit-after 300
 
 The prototype script waits until a frame has drawn, then saves `get_viewport().get_texture().get_image()` to `user://`. On Linux that directory is `~/.local/share/godot/app_userdata/World of Energy 2D/`. Save four shots, in this order: the opening, close view; one step west, close view; the full map at that same stand; then, after several more steps, the close view and the full map again.
 
-Read the PNGs. The opening should show one terrain hex, the figure on it facing west, fog-pattern hints only on authored neighbors, and empty dark ground elsewhere. The fog should read as mist inside a hex, not a gray box and not a "?". After the step west, the first hex stays, the figure stands on the new hex, and the hint ring is the new neighbors. The full map at that stand should match the close view, because almost nothing is revealed. After several steps the close view stays tight on the figure and the full map shows every entered hex and none of the hidden source. Pointy tops, not the old flat 96×84 tiles.
+Read the PNGs. The opening should show one terrain hex, the figure on it, fog-pattern hints only on authored neighbors, and empty dark ground elsewhere. The fog should read as mist inside a hex, not a gray box and not a "?". After the step west, the first hex stays, the figure stands on the new hex, and the hint ring is the new neighbors. The full map at that stand should match the close view, because almost nothing is revealed. After several steps the close view stays tight on the figure and the full map shows every entered hex and none of the hidden source. Pointy tops, not the old flat 96×84 tiles.
 
 Iterate on what the shots get wrong. One mismatch at a time: flat tops, fog drawn as a rectangle or a flat fill, the previous cell disappearing, the full map framing the hidden source, the figure off the cell, close and full differing on the first steps, or a black capture from the dummy display. Re-run the same four shots after each fix.
 

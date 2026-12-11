@@ -8,7 +8,7 @@ Open this folder in Godot 4.7. The project uses the GL Compatibility renderer an
 
 ## Outdoor map prototype
 
-`main.tscn` is the pointy-top reveal from [doc/world-map.md](../../doc/world-map.md). A hidden source `TileMapLayer` holds the authored cells. The visible layer only gains cells. The hint layer draws one mist hex on each authored neighbor of the current cell that has not been entered. The stick figure is `art/avatar.png` (a mark on its left is west). The camera is a child of the figure.
+`main.tscn` is the pointy-top reveal from [doc/world-map.md](../../doc/world-map.md). A hidden source `TileMapLayer` holds the authored cells. The visible layer only gains cells. The hint layer draws one mist hex on each authored neighbor of the current cell that has not been entered. The stick figure is `art/avatar.png`. The camera is a child of the figure.
 
 The buttons along the top are the authored neighbors of the current cell. A direction with no cell on the hidden map is not offered. A west, D east, Q northwest, E northeast, Z southwest, C southeast. F, or Full map, toggles the pullback. With only a couple of cells revealed, the full map stays on the close framing. After a longer walk it frames the entered cells and hides the hints.
 
