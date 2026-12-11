@@ -38,7 +38,7 @@ assets/hex/
 | `clearing.png` | `#95ad75` |
 | `rocky_gorge.png` | `#9d947e` |
 
-`PNG/Fog/fog.png` is a separate atlas tile: uneven mist inside the pointy hex, transparent outside it. The four corners of the 84×96 rectangle are clear.
+`PNG/Fog/fog.png` is a separate atlas tile: soft white-gray mist inside the pointy hex, transparent outside it. The four corners of the 84×96 rectangle are clear. `fog-reference.png` is the cloud the tile is taken from.
 
 ## Overlays — transparent stamps (no terrain fill)
 

@@ -86,7 +86,7 @@ Terrain and the hex-clipped overlays (road, driveway, stream, fence) are the cel
 
 Fog is not in the pack. Add it on a second `TileSetAtlasSource` with the same shape, Horizontal offset, Stacked layout, and `tile_size` of 84×96. A second source keeps the terrain coordinates still when the fog art changes.
 
-**One fog tile.** One 84×96 cell. Inside the pointy hex, a mysterious fog: soft patches of mist, lighter and darker, not a flat gray and not a "?". The pattern ends at the hex edges. Outside the hex, the rectangle is transparent. The hint layer uses that atlas coordinate for every unentered neighbor.
+**One fog tile.** One 84×96 cell. Inside the pointy hex, soft white-gray mist, lighter and darker like cloud, not a flat gray fill and not a "?". The mist ends at the hex edges. Outside the hex, the rectangle is transparent. The hint layer uses that atlas coordinate for every unentered neighbor.
 
 No sheet was rebuilt here, and none of the source images were changed.
 

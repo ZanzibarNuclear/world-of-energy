@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import json
 import math
-import random
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -123,39 +122,40 @@ def rgba(c: tuple[int, int, int], a: int = 255) -> tuple[int, int, int, int]:
     return (*c, a)
 
 
+# Soft white-gray cloud on a 24px checkerboard (144 / 153). The tile uses the mist, not the board.
+FOG_REFERENCE = ROOT / "fog-reference.png"
+CHECKER_SIZE = 24
+CHECKER_DARK = 144
+CHECKER_LIGHT = 153
+
+
 def make_fog(mask: Image.Image) -> Image.Image:
-    """Mist inside the pointy hex. Rectangle corners stay clear."""
-    rng = random.Random(2126)
-    mist = Image.new("RGBA", (CELL_W, CELL_H), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(mist)
-    for _ in range(36):
-        cx = rng.uniform(6, CELL_W - 6)
-        cy = rng.uniform(6, CELL_H - 6)
-        rx = rng.uniform(8, 24)
-        ry = rng.uniform(6, 20)
-        tone = rng.randint(148, 214)
-        alpha = rng.randint(28, 115)
-        draw.ellipse(
-            (cx - rx, cy - ry, cx + rx, cy + ry),
-            fill=(tone - 18, tone - 4, tone + 10, alpha),
-        )
-    for _ in range(8):
-        cx = rng.uniform(18, CELL_W - 18)
-        cy = rng.uniform(20, CELL_H - 20)
-        draw.arc(
-            (cx - 16, cy - 10, cx + 16, cy + 10),
-            start=rng.randint(0, 180),
-            end=rng.randint(200, 340),
-            fill=(230, 236, 240, rng.randint(70, 140)),
-            width=2,
-        )
-    img = clip_hex(mist, mask)
-    edge = Image.new("RGBA", (CELL_W, CELL_H), (0, 0, 0, 0))
-    edge_draw = ImageDraw.Draw(edge)
-    pts = hex_points(CELL_W / 2.0, CELL_H / 2.0)
-    edge_draw.line(pts + [pts[0]], fill=(214, 224, 230, 150), width=2)
-    img.alpha_composite(clip_hex(edge, mask))
-    return img
+    """Soft white-gray mist clipped to the pointy hex. Rectangle corners stay clear."""
+    src = Image.open(FOG_REFERENCE).convert("RGB")
+    width, height = src.size
+    recovered = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    source_px = src.load()
+    out_px = recovered.load()
+    for y in range(height):
+        for x in range(width):
+            checker = CHECKER_DARK if ((x // CHECKER_SIZE) + (y // CHECKER_SIZE)) % 2 == 0 else CHECKER_LIGHT
+            value = sum(source_px[x, y]) / 3.0
+            alpha = int(round(max(0.0, min(1.0, (value - checker) / (255.0 - checker))) * 255))
+            if alpha <= 6:
+                continue
+            tone = min(255, 228 + int(27 * (alpha / 255.0)))
+            out_px[x, y] = (tone, tone, min(255, tone + 2), alpha)
+    # The top of the reference is empty board. Keep the cloudy band and cover the cell.
+    cloudy = recovered.crop((0, CHECKER_SIZE * 2, width, height))
+    scale = max(CELL_W / cloudy.size[0], CELL_H / cloudy.size[1])
+    scaled = cloudy.resize(
+        (int(cloudy.size[0] * scale) + 1, int(cloudy.size[1] * scale) + 1),
+        Image.Resampling.LANCZOS,
+    )
+    left = (scaled.size[0] - CELL_W) // 2
+    top = (scaled.size[1] - CELL_H) // 2
+    mist = scaled.crop((left, top, left + CELL_W, top + CELL_H))
+    return clip_hex(mist, mask)
 
 
 def assert_hex_corners(img: Image.Image, label: str) -> None:
