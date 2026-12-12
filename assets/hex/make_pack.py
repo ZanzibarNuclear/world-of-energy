@@ -69,8 +69,11 @@ def hex_points(cx: float, cy: float, r: float = HEX_R) -> list[tuple[float, floa
     plan names (48); the vertices sit on the cell edges so neighboring tiles meet.
     """
     del r
-    left, right = cx - CELL_W / 2.0, cx + CELL_W / 2.0 - 1.0
-    top, bot = cy - CELL_H / 2.0, cy + CELL_H / 2.0 - 1.0
+    # Full tile edges. A one-pixel inset (right/bottom at size-1) leaves
+    # texels inside Godot's polygon transparent, and linear filtering blends
+    # those into the clear color as a dark seam between neighbors.
+    left, right = cx - CELL_W / 2.0, cx + CELL_W / 2.0
+    top, bot = cy - CELL_H / 2.0, cy + CELL_H / 2.0
     mid_x = (left + right) / 2.0
     mid_y = (top + bot) / 2.0
     shoulder = (bot - top) / 4.0
@@ -84,10 +87,22 @@ def hex_points(cx: float, cy: float, r: float = HEX_R) -> list[tuple[float, floa
     ]
 
 
+def _bleed(points: list[tuple[float, float]], pixels: float) -> list[tuple[float, float]]:
+    """Push the outline out so a shared edge samples color, not transparency."""
+    cx = sum(x for x, _y in points) / len(points)
+    cy = sum(y for _x, y in points) / len(points)
+    grown: list[tuple[float, float]] = []
+    for x, y in points:
+        dx, dy = x - cx, y - cy
+        length = math.hypot(dx, dy) or 1.0
+        grown.append((x + dx / length * pixels, y + dy / length * pixels))
+    return grown
+
+
 def make_hex_mask(w: int = CELL_W, h: int = CELL_H) -> Image.Image:
     mask = Image.new("L", (w, h), 0)
     draw = ImageDraw.Draw(mask)
-    draw.polygon(hex_points(w / 2.0, h / 2.0), fill=255)
+    draw.polygon(_bleed(hex_points(w / 2.0, h / 2.0), 1.5), fill=255)
     return mask
 
 

@@ -14,10 +14,13 @@ terrain_columns = 3
 
 [node name="Source" type="TileMapLayer" parent="."]
 visible = false
+texture_filter = 1
 
 [node name="Visible" type="TileMapLayer" parent="."]
+texture_filter = 1
 
 [node name="Hints" type="TileMapLayer" parent="."]
+texture_filter = 1
 
 [node name="Avatar" type="Sprite2D" parent="."]
 texture_filter = 1

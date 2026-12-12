@@ -113,8 +113,23 @@ func _build_map() -> void:
 	source.tile_set = tiles
 	shown.tile_set = tiles
 	hints.tile_set = tiles
+	# Layers sample nearest (see main.tscn). Linear filtering blends the clear
+	# rectangle corners into a dark seam. The shader overlaps neighbors so the
+	# rasterizer does not leave that seam between cells.
+	var edge := _edge_material(float(terrain_columns))
+	source.material = edge
+	shown.material = edge
+	hints.material = _edge_material(1.0)
 	for cell in AUTHORED:
 		source.set_cell(cell, TERRAIN_SOURCE, _atlas_for(cell))
+
+
+func _edge_material(columns: float) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = load("res://hex_edge.gdshader")
+	material.set_shader_parameter("columns", columns)
+	material.set_shader_parameter("tile_size", Vector2(tile_size))
+	return material
 
 
 func _make_tileset() -> TileSet:
@@ -331,4 +346,4 @@ func _shot(file_name: String) -> void:
 	var err := image.save_png(path)
 	image.save_png("user://".path_join(file_name))
 	var mid := image.get_pixel(image.get_width() / 2, image.get_height() / 2)
-	print("shot ", file_name, " ", image.get_size(), " err ", err, " mid ", mid, " here ", here, " full ", full, " offered ", _offered_labels(), " hints ", hints.get_used_cells(), " shown ", shown.get_used_cells())
+	print("shot ", file_name, " ", image.get_size(), " err ", err, " mid ", mid, " here ", here, " full ", full, " zoom ", camera.zoom.x, " offered ", _offered_labels(), " hints ", hints.get_used_cells(), " shown ", shown.get_used_cells())
