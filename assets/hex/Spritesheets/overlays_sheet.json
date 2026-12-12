@@ -1,8 +1,8 @@
 {
   "image": "overlays_sheet.png",
-  "orientation": "flat-top",
-  "frame_width": 96,
-  "frame_height": 84,
+  "orientation": "pointy-top",
+  "frame_width": 84,
+  "frame_height": 96,
   "columns": 4,
   "rows": 3,
   "frames": [
@@ -11,82 +11,82 @@
       "filename": "road_ns.png",
       "x": 0,
       "y": 0,
-      "width": 96,
-      "height": 84
+      "width": 84,
+      "height": 96
     },
     {
       "name": "road_diag",
       "filename": "road_diag.png",
-      "x": 96,
+      "x": 84,
       "y": 0,
-      "width": 96,
-      "height": 84
+      "width": 84,
+      "height": 96
     },
     {
       "name": "driveway",
       "filename": "driveway.png",
-      "x": 192,
+      "x": 168,
       "y": 0,
-      "width": 96,
-      "height": 84
+      "width": 84,
+      "height": 96
     },
     {
       "name": "stream_diag",
       "filename": "stream_diag.png",
-      "x": 288,
+      "x": 252,
       "y": 0,
-      "width": 96,
-      "height": 84
+      "width": 84,
+      "height": 96
     },
     {
       "name": "stream_ns",
       "filename": "stream_ns.png",
       "x": 0,
-      "y": 84,
-      "width": 96,
-      "height": 84
+      "y": 96,
+      "width": 84,
+      "height": 96
     },
     {
       "name": "fence",
       "filename": "fence.png",
-      "x": 96,
-      "y": 84,
-      "width": 96,
-      "height": 84
+      "x": 84,
+      "y": 96,
+      "width": 84,
+      "height": 96
     },
     {
       "name": "fence_ew",
       "filename": "fence_ew.png",
-      "x": 192,
-      "y": 84,
-      "width": 96,
-      "height": 84
+      "x": 168,
+      "y": 96,
+      "width": 84,
+      "height": 96
     },
     {
       "name": "fence_ns",
       "filename": "fence_ns.png",
-      "x": 288,
-      "y": 84,
-      "width": 96,
-      "height": 84
+      "x": 252,
+      "y": 96,
+      "width": 84,
+      "height": 96
     },
     {
       "name": "fence_break",
       "filename": "fence_break.png",
       "x": 0,
-      "y": 168,
-      "width": 96,
-      "height": 84
+      "y": 192,
+      "width": 84,
+      "height": 96
     }
   ],
   "godot": {
     "tile_shape": "Hexagon",
-    "tile_offset_axis": "Vertical",
+    "tile_offset_axis": "Horizontal",
     "tile_size": [
-      96,
-      84
+      84,
+      96
     ]
   },
-  "cell_width": 96,
-  "cell_height": 84
+  "cell_width": 84,
+  "cell_height": 96
 }

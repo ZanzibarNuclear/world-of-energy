@@ -1,0 +1,28 @@
+{
+  "image": "fog_sheet.png",
+  "orientation": "pointy-top",
+  "frame_width": 84,
+  "frame_height": 96,
+  "columns": 1,
+  "rows": 1,
+  "frames": [
+    {
+      "name": "fog",
+      "filename": "fog.png",
+      "x": 0,
+      "y": 0,
+      "width": 84,
+      "height": 96
+    }
+  ],
+  "godot": {
+    "tile_shape": "Hexagon",
+    "tile_offset_axis": "Horizontal",
+    "tile_size": [
+      84,
+      96
+    ]
+  },
+  "cell_width": 84,
+  "cell_height": 96
+}

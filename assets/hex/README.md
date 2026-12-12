@@ -6,7 +6,7 @@ Usable draft for trying the Godot TileSet / Sprite pipeline. Flat geometric plac
 
 | Kenney (reference only) | This pack |
 | --- | --- |
-| Pointy-top hexes (~120×140) | **Flat-top** hexes **96×84** |
+| Pointy-top hexes (~120×140) | **Pointy-top** hexes **84×96** (redrawn, not rotated) |
 | Terrain often bakes props into the tile | **Solid terrain** + separate decor / overlays / structures |
 | `PNG/Tiles/Terrain/…`, `PNG/Objects/`, `Spritesheets/` | `PNG/Terrain/`, `PNG/Decor/`, `PNG/Structures/`, `PNG/Overlays/`, `Spritesheets/` |
 
@@ -18,6 +18,7 @@ assets/hex/
   make_pack.py
   PNG/
     Terrain/       solid base hexes only
+    Fog/           one mist hex, clear rectangle corners
     Decor/         pines, rock clusters (loose sprites)
     Structures/    shack, L-building, bridge, ford, roller gates
     Overlays/      road / driveway / stream / fence — transparent stamps
@@ -37,9 +38,11 @@ assets/hex/
 | `clearing.png` | `#95ad75` |
 | `rocky_gorge.png` | `#9d947e` |
 
+`PNG/Fog/fog.png` is a separate atlas tile: soft white-gray mist inside the pointy hex, transparent outside it. The four corners of the 84×96 rectangle are clear. `fog-reference.png` is the cloud the tile is taken from.
+
 ## Overlays — transparent stamps (no terrain fill)
 
-Road, driveway, stream, and fence PNGs are **line/path art only** on a transparent background (hex-clipped 96×84). Draw them on top of solid terrain hexes. They are **not** full terrain tiles.
+Road, driveway, stream, and fence PNGs are **line/path art only** on a transparent background (hex-clipped 84×96). Draw them on top of solid terrain hexes. They are **not** full terrain tiles. Paths sketched on the old flat cell are scaled into this one; the PNGs are not rotated.
 
 | File | Notes |
 | --- | --- |
@@ -79,9 +82,9 @@ Never bake trees, roads, or fences into terrain fills.
 
 ## Geometry & Godot
 
-- Orientation: **flat-top**
-- Cell size: **96 × 84**
-- TileSet: **Hexagon**, **Vertical** offset axis, tile size `96 × 84`
+- Orientation: **pointy-top** (vertex at the top, north still up)
+- Cell size: **84 × 96** (flat-to-flat × point-to-point), radius 48
+- TileSet: **Hexagon**, **Horizontal** offset axis, **Stacked** layout, tile size `84 × 96`
 - Terrain as hex atlas; overlays as a second TileMap layer or Sprite2D stamps; decor/structures as individual textures
 
 ## Regenerate
