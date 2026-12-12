@@ -6,7 +6,7 @@ The fog rules in [doc/world-map.md](world-map.md) stay. A cell is shown after th
 
 ## Recommendation
 
-Author each barrier as a polyline in the same local pixel space as the hex `TileMapLayer`. A fence and a river are the same kind of object with different art and a different width. The polyline blocks the avatar. An allowance is a span of that polyline where a crossing can exist: a gate or a hole on a fence, a bridge or a ford on water. An obvious allowance can be used when its cell has been entered. An allowance that must be searched blocks, and is not drawn, until it is found. A gate also has open and closed. The avatar crosses only when the span is open and known.
+Author each barrier as a polyline in the same local pixel space as the hex `TileMapLayer`. A fence and a waterway share that blocking path, and they are not the same kind of thing. A fence is a line that was built. A waterway flows: it can fall, collect behind a dam, spread and slow, run through a gorge, and grow where streams join. The game shows one waterway path for now, so those forms are named and not drawn. The polyline blocks the avatar. An allowance is a span of that polyline where a crossing can exist: a gate or a hole on a fence, a bridge or a ford on water. An obvious allowance can be used when its cell has been entered. An allowance that must be searched blocks, and is not drawn, until it is found. A gate also has open and closed. The avatar crosses only when the span is open and known.
 
 Draw the fence by repeating a straight tilesheet image along each segment, with corner images near 45°, 90°, and 120°, and two gate pictures (one slides along the fence, one swings outward). Draw the river as a wavy ribbon along the same kind of path, wider or narrower for a river or a stream. The wave is visual. Blocking uses the smooth path and its width. On a map with contour lines, water runs perpendicular to those lines. We have no contour lines, so the 2D path ignores that. A 3D landscape is when the contours become visible.
 
@@ -35,9 +35,21 @@ Fence files are hex-clipped stamps, not a strip that can follow a bend:
 
 ## 1. One mechanism
 
-A barrier is a path anywhere in the world. Fence and water are two kinds. A stream and a river are the water kind at two widths. A new path-like barrier later (a wall, a hedge) would add a drawing and a width. It would not add a new way to block or to cross.
+A barrier is a path anywhere in the world. Fence and water share the block and the allowances. A later barrier that is just another built line (a wall, a hedge) would add a drawing and a width. It would use this same way to block and to cross. Water is the kind that is more than a width.
 
-The path is a polyline of straight segments. The author orders the points. That order is the direction of the path, which keeps the two sides stable and gives the flow marks a direction. The path does not branch. Where two barriers meet, they are two paths whose endpoints sit on the same point. Those endpoints weld: the avatar cannot slip between them.
+A fence is a line that was built. Its width is the mesh. It can bend, and it can have a gate or a hole. It does not flow. One fence does not gather other fences into a larger fence. Where two fences meet, that is a joint, welded so the avatar cannot slip through.
+
+A waterway flows. Along real water the path changes:
+
+- A waterfall or a cascade, where the water drops. The one alongside Clearwater Station is how that station gets hydropower.
+- A dam, where the water collects and forms a reservoir or a lake.
+- A flat, where the water spreads and flows more slowly. Upstream of Clearwater Station is one of these.
+- A gorge, with high rocky cliffs. Upstream of that flat is one of these.
+- Streams from various sources combine into larger streams and rivers.
+
+For this game we show one waterway path, so the test stays one strip. That path does not branch, does not drop as a fall, does not pool behind a dam, and does not spread into a flat or a gorge. A stream and a river are that one path drawn narrower or wider. The sample uses the river width. Joining streams, falls, dams, lakes, flats, and gorges stay named here so a later waterway can grow them without making a fence follow water rules. Clearwater Station itself is not placed by this design.
+
+The path is a polyline of straight segments. The author orders the points. That order is the direction of the path, which keeps the two sides stable and gives the flow marks a direction. A fence path does not branch. A water path can, where streams combine. This game shows one waterway, so the path in this design does not branch either. Where two barriers meet, they are two paths whose endpoints sit on the same point. Those endpoints weld: the avatar cannot slip between them.
 
 The blocking shape is a strip around the polyline. Half the width is a value on that barrier. The fence strip is the chain-link band. The water strip is the water. The avatar's point stays outside the strip. An allowance is a span along the path, with a length, where the strip can be removed.
 
@@ -75,7 +87,7 @@ The sample fence uses 90° corners. The 45° and 120° pieces are on the sheet s
 
 ## 3. How a river is drawn
 
-The same polyline, with a wider or narrower strip. A stream is the narrow one. A river is the wide one. The sample is a river.
+The same polyline, for now one path and one strip. A stream is the narrow reading of that strip. A river is the wide one. The sample is a river. That width is the water difference we draw. The fall, the dam and the lake, the flat, the gorge, and streams joining are the rest of the difference from a fence, and they are not drawn yet. A flat or a lake would need the width to change along the path. One half-width is enough while the waterway is this single simple path.
 
 The drawn water is a wavy ribbon. The wave is a displacement of the centerline at draw time. Its amplitude stays inside the half-width, so the picture does not show water on ground the avatar can walk. Flow marks point along the path from the first vertex toward the last, the way `stream_diag` already hints at flow. That is a drawing of direction. Collision ignores the wave and uses the smooth strip. The avatar stops at the bank.
 
@@ -255,6 +267,7 @@ The mechanism in section 7 also covers a free end inside a cell, a T junction, a
 - Power stations and other landmarks.
 - The mist painting. The fog tile stays as `doc/world-map.md` already describes it.
 - Contour lines, and water running perpendicular to them. A 3D landscape will show the contours. The 2D map does not use them.
+- Water beyond the one path: waterfalls and cascades, dams and the lakes or reservoirs they form, flats where the water spreads and slows, gorges with high rocky cliffs, and streams combining into larger streams and rivers. Clearwater Station is the example for the fall beside it (hydropower), the flat upstream, and the gorge upstream of the flat. The station is not laid out here.
 - Roads and driveways.
 - The legend, the clock, and captions.
 - Saving the play state. The scene holds the starting open flags and the starting unfound allowances.
@@ -267,7 +280,7 @@ These are the sections to review. None of them is implemented here.
 
 1. **Mechanism.** One strip along a polyline, allowances as spans, obvious versus search, and junctions as two paths that meet.
 2. **Fence art.** A straight repeat, corners at about 45°, 90°, and 120° (nearest piece, true angle still blocks), a slide gate and a swing gate, hole ticks after the hole is found. The current stamps are the look, not the pieces to reuse.
-3. **River.** A wavy ribbon whose width is the only difference between a stream and a river. The wave does not affect blocking. Contour lines are settled: water runs perpendicular to them, and 2D ignores that until a 3D landscape shows the lines.
+3. **River.** A wavy ribbon on one path. Width is the only water difference we draw now (stream narrower, river wider). Falls, dams and lakes, flats, gorges, and joining streams are the difference from a fence, and they wait. Contour lines are settled: water runs perpendicular to them, and 2D ignores that until a 3D landscape shows the lines.
 4. **Editor.** Painted `Source`, visible in the editor, hidden in `_ready`. `TileSet` on the layers. `Path2D` for the points. A tool script draws the art. The sample on its own scene. The split between the Inspector and the scripts in section 4.
 5. **Fog clip.** Draw a point that is inside an entered hex or on its boundary. Clip the rest, including the hidden half of a barrier that sits on the edge of an entered cell.
 6. **Gates.** The player opens and closes them. Crossing requires open. Locked waits, and the first test does not include it.
