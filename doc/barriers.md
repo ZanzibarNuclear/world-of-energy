@@ -8,7 +8,7 @@ The fog rules in [doc/world-map.md](world-map.md) stay. A cell is shown after th
 
 Author each barrier as a polyline in the same local pixel space as the hex `TileMapLayer`. A fence and a river are the same kind of object with different art and a different width. The polyline blocks the avatar. An allowance is a span of that polyline where a crossing can exist: a gate or a hole on a fence, a bridge or a ford on water. An obvious allowance can be used when its cell has been entered. An allowance that must be searched blocks, and is not drawn, until it is found. A gate also has open and closed. The avatar crosses only when the span is open and known.
 
-Draw the fence by repeating a straight tilesheet image along each segment, with corner images near 45°, 90°, and 120°, and two gate pictures (one slides along the fence, one swings outward). Draw the river as a wavy ribbon along the same kind of path, wider or narrower for a river or a stream. The wave is visual. Blocking uses the smooth path and its width. Elevation is not designed yet. The path is ordered from the high end to the low end so a later elevation check has something to read. The note on elevation stopped at "we have not thought about", and this design does not finish that sentence.
+Draw the fence by repeating a straight tilesheet image along each segment, with corner images near 45°, 90°, and 120°, and two gate pictures (one slides along the fence, one swings outward). Draw the river as a wavy ribbon along the same kind of path, wider or narrower for a river or a stream. The wave is visual. Blocking uses the smooth path and its width. On a map with contour lines, water runs perpendicular to those lines. We have no contour lines, so the 2D path ignores that. A 3D landscape is when the contours become visible.
 
 The prototype still builds the outdoor cells in code, so the Godot editor shows empty layers. Paint the source layer in the editor, keep it visible there, and hide it when the game starts. Place barrier paths on top of that painted map, with the barrier art drawn while the points are moved. Walk, reveal, hint rebuild, camera pullback, gate toggles, and search-found stay in scripts. Values a person sets by looking at the scene stay on the node or on `@export`.
 
@@ -37,7 +37,7 @@ Fence files are hex-clipped stamps, not a strip that can follow a bend:
 
 A barrier is a path anywhere in the world. Fence and water are two kinds. A stream and a river are the water kind at two widths. A new path-like barrier later (a wall, a hedge) would add a drawing and a width. It would not add a new way to block or to cross.
 
-The path is a polyline of straight segments. The author orders the points. For water, the first point is the high end and the last point is the low end. For a fence, the order only gives the path a direction so "left side" and "right side" are stable. The path does not branch. Where two barriers meet, they are two paths whose endpoints sit on the same point. Those endpoints weld: the avatar cannot slip between them.
+The path is a polyline of straight segments. The author orders the points. That order is the direction of the path, which keeps the two sides stable and gives the flow marks a direction. The path does not branch. Where two barriers meet, they are two paths whose endpoints sit on the same point. Those endpoints weld: the avatar cannot slip between them.
 
 The blocking shape is a strip around the polyline. Half the width is a value on that barrier. The fence strip is the chain-link band. The water strip is the water. The avatar's point stays outside the strip. An allowance is a span along the path, with a length, where the strip can be removed.
 
@@ -71,25 +71,15 @@ The picture is a repeated tilesheet, not a hex stamp:
 
 The current hex stamps and the two gate sprites are the look to redraw from. They are the wrong shape for this path. A segment that crosses only part of a cell, or that bends in the middle of one, cannot be made out of `fence_ew`, `fence_ns`, and `fence.png`.
 
-The sample square uses 90° corners only. The 45° and 120° pieces are on the sheet so another fence can bend that way. The sample does not exercise them.
+The sample fence uses 90° corners. The 45° and 120° pieces are on the sheet so another fence can bend that way. The sample river bends at those other angles, so the stop and the slide there are played on the water.
 
 ## 3. How a river is drawn
 
 The same polyline, with a wider or narrower strip. A stream is the narrow one. A river is the wide one. The sample is a river.
 
-The drawn water is a wavy ribbon. The wave is a displacement of the centerline at draw time. Its amplitude stays inside the half-width, so the picture does not show water on ground the avatar can walk. Flow marks point from the first vertex toward the last, the way `stream_diag` already hints at flow. Collision ignores the wave and uses the smooth strip. The avatar stops at the bank.
+The drawn water is a wavy ribbon. The wave is a displacement of the centerline at draw time. Its amplitude stays inside the half-width, so the picture does not show water on ground the avatar can walk. Flow marks point along the path from the first vertex toward the last, the way `stream_diag` already hints at flow. That is a drawing of direction. Collision ignores the wave and uses the smooth strip. The avatar stops at the bank.
 
-The path is authored from higher ground to lower ground. On the sample, that is from the top of the map to the bottom, by hand. When elevation exists, each next vertex should be lower or level, using whatever height sits under that vertex. Flow marks already point that way, so the check and the drawing agree.
-
-Elevation itself is not designed. The note stopped at "we have not thought about". This design does not complete it. These questions stay open:
-
-- What an elevation is: one number on a cell, a surface, or contours.
-- Whether a person draws the river and a check warns when it runs uphill, or the river is traced from the heights.
-- Flats, basins, splits, joins, lakes, waterfalls, and dry channels.
-- Depth, and whether a ford is shallower water than the rest of the strip.
-- Anything about a stream besides a narrower strip.
-
-The barrier can be played with a hand-drawn path before any of that exists.
+Contour lines are the lines on a map that show elevation. A river or a stream runs perpendicular to them: it crosses the lines on the way from higher ground to lower, and it does not run along a contour. We do not have contour lines. The 2D path ignores that fact. A person draws the water by hand. When we draw a 3D landscape, the contour lines become visible, and the perpendicular run is the fact to pick up then. For 2D it is less important. This barrier does not check elevation, and it does not store a height.
 
 ## 4. The map in the editor
 
@@ -179,7 +169,7 @@ Cases:
 - **Along a hex edge.** On this tile shape the vertical sides of a hex are the only edges that are straight in screen axes, and they are only 48 px tall. A center-to-center step across that edge hits the strip on the boundary. The avatar stops in the near cell. The far cell is not entered. The shared edge is drawn, because the near cell is entered. The half of the thickness inside the far hex is not drawn.
 - **Cutting across a hex.** The strip has interior points inside the hex. The avatar can enter by some other edge, the cell is revealed, and the avatar stops before the center. The whole cell is shown, including the ground on the far side of the barrier inside that same cell. The next cell stays hidden. Pointy-top hexes have no horizontal edge, so a horizontal fence always cuts across hexes.
 - **A long straight vertical side.** Odd rows are shifted by half a cell (42 px) under Stacked + Horizontal. A straight vertical line that lies on a hex edge in an even row passes through the top and bottom vertices of the staggered cell in the odd row. One straight side of a large fence alternates, row by row, between "on a shared hex edge" and "cutting through a cell". Both cases above happen on one side.
-- **Two barriers close together.** Each strip blocks on its own. The avatar stops at the first hit. A gap narrower than twice the stand-off cannot be stood in. Welded endpoints do not leave a crack. The sample fence and the sample river stay apart, so this case is a rule for later play.
+- **Two barriers close together.** Each strip blocks on its own. The avatar stops at the first hit. A gap narrower than twice the stand-off cannot be stood in. Welded endpoints do not leave a crack. The sample leaves a walkable gap between one river leg and one fence side, wider than twice the stand-off, so the two barriers can be followed with one on each side. A gap too narrow to stand in stays a later case.
 - **An allowance the player has not found.** Treated as solid. No gap in the strip and no ticks, stones, or break in the water.
 - **An allowance that is known, and open.** The span is a gap. A hole or a ford shows its mark. An open gate shows the panel aside or swung out. A bridge shows the deck. The avatar may cross inside the span only.
 
@@ -201,38 +191,61 @@ Cell centers, for checking a point by hand: under Hexagon, Horizontal, Stacked, 
 
 ## 8. Sample layout
 
-This is a sample to build later, on its own scene. It is not outdoor-main, and it is not the 14-cell cluster in `AUTHORED`.
+This is a sample to build later, on its own scene. It is not outdoor-main, and it is not the 14-cell cluster in `AUTHORED`. The paths are laid out so each test below has a place to stand. The count of cells is whatever that needs. About six cells cut by the fence is a lower sense of size, and more is fine.
 
-Paint a field of pointy hexes, in non-negative coordinates, with a margin of cells around the fence and cells on both banks of the river. The avatar starts outside the fence, on the near bank, between the river and the fence, so the first walks can reach either barrier. The start cell is `@export`.
+Paint a field of pointy hexes, in non-negative coordinates, with margin around both barriers and cells on both banks of the river. The avatar starts outside the fence, in the walkable gap between the river and the fence. The start cell is `@export`.
 
-**Fence.** One closed rectangle, about six cells across and six rows down, sides straight, corners at 90°. The west and east sides are vertical, placed on a line that follows the hex-edge / through-cell alternation in section 7, so some of each side lies on shared vertical edges and some of it cuts through staggered cells. The north and south sides are horizontal, so they cut across hexes. The river does not meet the fence.
+**Fence.** One closed square, sides straight, corners at 90°. Size it from the walks, not from a width of six cells.
 
-- West side, on a piece that lies on a shared hex edge: a slide gate, starting closed.
-- South side, where the line cuts through cells: a swing gate, starting open.
-- East side, on a piece that lies on a shared hex edge: a hole, starting unfound.
-- North side, where the line cuts through cells: a hole, starting unfound.
+- A small cluster of cells sits wholly inside. The center-to-center steps between them never meet the fence, so the avatar can move freely inside and can reach those centers.
+- Each side is long enough to slide along from the inside, and again from the outside, past a clear run of fence, past a gate or a hole, and into the corner.
+- The fence line cuts through the cells around that interior. About six of those cells, or more if the interior needs the room. On some of them the line lies between the approach and the center, so the avatar stops short of that center. On others the center is on the near side of the line, so the step is allowed to finish at the center.
+- The south side is the stop-short side for someone outside. It crosses the southern ring of cells between those cells' centers and the interior. From the south, a step toward an interior center stops at the fence before that center. From inside, the interior centers are still reachable.
+- The north side is the reach-the-center side for someone outside. It crosses the northern ring so those centers stay outside the square. A step from further north reaches that center, and the next step toward the interior stops at the fence. From inside, a step toward that same center stops short of it.
+- The west and east sides are vertical, on a line that follows the hex-edge / through-cell alternation in section 7. Some of each side lies on a shared vertical edge. Some of it cuts through the staggered cell.
 
-**River.** One water path from the top of the map to the bottom, on the west of the fence, with a margin of walkable bank between the strip and the fence. One gentle bend, so the path is not a single straight canal, still clear of the fence. The path crosses the outer edge of the top cells and the outer edge of the bottom cells, so the sample does not leave a walkable cap at either end. Order is top to bottom, standing in for downhill. The ribbon is wavy. The strip is the river half-width.
+The river does not enter the square. Allowances, one on each side, so the scenarios differ:
 
-- Upper third: a bridge, obvious.
-- Middle: a ford, starting unfound.
-- Lower third: a bridge, obvious.
+- West side, on a piece that lies on a shared hex edge: a slide gate, starting closed. Clear fence on both sides of it, inside and outside, so a slide can arrive at the gate and can pass the gate without going through.
+- South side, where the line cuts cells in front of their approach to the interior: a swing gate, starting open. Crossing it is how the outside avatar first reaches an interior center.
+- East side, on a piece that cuts through a staggered cell: a hole, starting unfound.
+- North side, where the center of the cut cell stays outside: a hole, starting unfound. From outside, the avatar can stand at that center, meet the solid hole, and only later cross it.
+
+**River.** One long water path. It starts at the top of the test field and leaves at the bottom, and it bends at several angles on the way: about 45°, about 90°, and about 120°, plus one straight run of several cells. The bends are spread across different cells, not piled on one vertex. The ribbon is wavy. The strip is the river half-width. Nothing in the path is an elevation check.
+
+Place the bends and the straight run so the water plays cases the square does not:
+
+- The 90° bend has its vertex inside a cell. The avatar can stop in that corner and slide onto either leg.
+- The 120° bend is the hex-like turn. One leg runs along a vertical hex edge for that one edge, and the other leg cuts across cells.
+- The 45° bend is the sharp turn, with both legs cutting cell interiors.
+- The straight run crosses several cells. Part of it is the single hex-edge leg above. The rest cuts interiors, including one cell where the bank is between the approach and the center.
+- One straight leg runs beside a fence side. The gap is wide enough to walk, more than twice the stand-off, and long enough to slide with the fence on one side and the river on the other. The river still does not meet the fence.
+- Both ends cross the outer edge of the field, so the sample does not leave a walkable cap in the middle of a cell.
+
+Crossings sit on different parts of that path:
+
+- A bridge on the straight run, in a cell the river cuts across. Obvious. After the cross, the center on the far bank is reachable.
+- A bridge on the leg just after the 90° bend, so the crossing is near a corner.
+- A ford on the hex-edge leg, starting unfound.
 
 The first test needs a way to flip a gate and a way to mark a search allowance found, while the avatar is in reach. Those are test controls so the cases below can be played. They are not the story's search, and they are not a lock.
 
 Play these on that layout:
 
-1. Walk into the middle of the south side. The cell is entered. The avatar stops before the center. The next cell stays hidden. The fence is visible across the entered cell.
-2. Walk into a west-side piece that lies on a hex edge. Stop in the near cell. The neighbor across the edge stays unentered. The fence shows on the shared edge. The half that would lie in the hidden hex does not.
-3. Enter only some cells, then open the full map. Fence and river show on entered cells, including an edge against a hidden neighbor, and do not show on hidden ground. Hints hide, as they do now.
-4. From outside, walk around an outside corner without crossing. Enter through the swing gate, which starts open. Walk into an inside corner and stop there, still on the inside.
-5. The slide gate starts closed and blocks. Open it, cross, and close it from the other side. Close the swing gate, and open it again.
-6. Walk along a side toward a gate. The avatar stays on that side and can start the next press from a point that is not a cell center.
-7. Walk up to each hole before it is found. The fence is solid and shows no gap. Find one hole. The ticks appear and the avatar can cross. The other hole still blocks.
-8. Walk up to the river and stop on the bank. Cross the upper bridge once that cell is entered. The ford blocks until it is found, then it crosses. Cross the lower bridge. No part of the river enters the fence.
-9. Stand where a neighbor is authored and a barrier blocks the step. The direction is still offered, and the neighbor still gets a mist hint.
+1. Inside the fence, step from one interior center to another. The fence never stops that step. The avatar arrives at the center.
+2. From the south, outside, aim at an interior center. Stop at the south side, short of that center. The cell the fence cuts is entered. The interior cell stays unentered until a crossing.
+3. From the north, outside, aim at the northern ring center that sits outside the square. Arrive at that center. The next step, toward the interior, stops at the north side short of the interior.
+4. Walk the west side from the outside, along the hex-edge piece and along the through-cell piece, and around an outside corner. Enter through the swing gate. Walk the same side from the inside, into an inside corner, and stop there.
+5. On the west edge piece, the neighbor across the edge stays unentered. The fence shows on the shared edge. The half that would lie in the hidden hex does not.
+6. The slide gate starts closed and blocks. Slide up to it from either side without being pulled through. Open it, cross, and close it from the other side. Close the swing gate, and open it again.
+7. Walk up to each hole before it is found. The fence is solid and shows no gap. The north hole is met from a center the avatar was allowed to reach. Find one hole. The ticks appear and the avatar can cross. The other hole still blocks.
+8. Walk the gap between the river and the fence, fence on one side and water on the other.
+9. On the river, stop short of a center where the bank cuts the cell. On another cell, reach the center on the near bank. Slide around the 45° bend, the 90° bend, and the 120° bend, staying on the same bank.
+10. Cross the straight-run bridge once that cell is entered. Cross the bridge near the 90° bend. The ford blocks until it is found, then it crosses. No part of the river enters the fence.
+11. Enter only some cells, then open the full map. Fence and river show on entered cells, including an edge against a hidden neighbor, and do not show on hidden ground. Hints hide, as they do now.
+12. Stand where a neighbor is authored and a barrier blocks the step. The direction is still offered, and the neighbor still gets a mist hint.
 
-The mechanism in section 7 also covers a free end inside a cell, a T junction, corners near 45° and 120°, two barriers closer than twice the stand-off, and a locked gate. This sample does not play those. A later sample can add them.
+The mechanism in section 7 also covers a free end inside a cell, a T junction, a gap narrower than twice the stand-off, and a locked gate. This sample does not play those. A later sample can add them. The 45° and 120° fence pictures are not on this square. The river bends are where those angles are played.
 
 ## 9. What this design leaves open
 
@@ -241,7 +254,7 @@ The mechanism in section 7 also covers a free end inside a cell, a T junction, c
 - Matching outdoor-main, or moving this sample onto the 14-cell cluster.
 - Power stations and other landmarks.
 - The mist painting. The fog tile stays as `doc/world-map.md` already describes it.
-- Elevation, past the ordered path in section 3. The note stopped at "we have not thought about".
+- Contour lines, and water running perpendicular to them. A 3D landscape will show the contours. The 2D map does not use them.
 - Roads and driveways.
 - The legend, the clock, and captions.
 - Saving the play state. The scene holds the starting open flags and the starting unfound allowances.
@@ -254,10 +267,10 @@ These are the sections to review. None of them is implemented here.
 
 1. **Mechanism.** One strip along a polyline, allowances as spans, obvious versus search, and junctions as two paths that meet.
 2. **Fence art.** A straight repeat, corners at about 45°, 90°, and 120° (nearest piece, true angle still blocks), a slide gate and a swing gate, hole ticks after the hole is found. The current stamps are the look, not the pieces to reuse.
-3. **River and elevation.** A wavy ribbon whose width is the only difference between a stream and a river. The wave does not affect blocking. The path runs from high to low. Elevation past that stays unfinished.
+3. **River.** A wavy ribbon whose width is the only difference between a stream and a river. The wave does not affect blocking. Contour lines are settled: water runs perpendicular to them, and 2D ignores that until a 3D landscape shows the lines.
 4. **Editor.** Painted `Source`, visible in the editor, hidden in `_ready`. `TileSet` on the layers. `Path2D` for the points. A tool script draws the art. The sample on its own scene. The split between the Inspector and the scripts in section 4.
 5. **Fog clip.** Draw a point that is inside an entered hex or on its boundary. Clip the rest, including the hidden half of a barrier that sits on the edge of an entered cell.
 6. **Gates.** The player opens and closes them. Crossing requires open. Locked waits, and the first test does not include it.
 7. **Movement.** Six directions, continuous stop and slide, the stand-off, and the cases in section 7, including the vertical side that alternates between a hex edge and a cut through the staggered row.
-8. **Sample.** The square, the two gates, the two holes, the river, the two bridges, and the ford, and the play list in section 8.
+8. **Sample.** The square sized for the walks in section 8, cutting about six cells or more, the two gates, the two holes, the long river with 45°, 90°, and 120° bends, the two bridges, and the ford.
 9. **Left open.** The list in section 9.
