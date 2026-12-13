@@ -1,0 +1,45 @@
+[gd_scene load_steps=5 format=3 uid="uid://bwoe2dfoglayer"]
+
+[ext_resource type="Script" uid="uid://cebsrqvxn5e83" path="res://fog_layer.gd" id="1_fog"]
+[ext_resource type="Texture2D" uid="uid://drpa7clwaclfw" path="res://art/terrain_sheet.png" id="2_terrain"]
+[ext_resource type="Texture2D" uid="uid://bj0w2m8q8b53f" path="res://art/fog.png" id="3_fog"]
+[ext_resource type="Texture2D" uid="uid://cbto03ple7kky" path="res://art/avatar.png" id="4_avatar"]
+
+[node name="FogLayer" type="Node2D"]
+script = ExtResource("1_fog")
+terrain_sheet = ExtResource("2_terrain")
+fog_texture = ExtResource("3_fog")
+tile_size = Vector2i(84, 96)
+terrain_columns = 3
+start = Vector2i(0, 0)
+patch = Array[Vector2i]([Vector2i(0, 0), Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 1), Vector2i(0, 1)])
+patch_atlas = Array[Vector2i]([Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 0)])
+
+[node name="Terrain" type="TileMapLayer" parent="."]
+texture_filter = 1
+
+[node name="Fog" type="TileMapLayer" parent="."]
+z_index = 1
+texture_filter = 1
+
+[node name="Avatar" type="Sprite2D" parent="."]
+z_index = 2
+texture_filter = 1
+texture = ExtResource("4_avatar")
+offset = Vector2(0, -22)
+
+[node name="Camera2D" type="Camera2D" parent="Avatar"]
+zoom = Vector2(1.65, 1.65)
+position_smoothing_enabled = true
+position_smoothing_speed = 8.0
+
+[node name="UI" type="CanvasLayer" parent="."]
+
+[node name="Status" type="Label" parent="UI"]
+offset_left = 16.0
+offset_top = 60.0
+offset_right = 520.0
+offset_bottom = 92.0
+theme_override_colors/font_color = Color(0.93, 0.95, 0.9, 1)
+theme_override_font_sizes/font_size = 20
+text = "Fog layer"
