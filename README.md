@@ -34,7 +34,7 @@ This is the most promising option of the three. We are intentionally avoiding ot
 
 Artwork is kept under `assets/`. There you can find the artifacts used in the game so far, as well as an attempt to create 3D models. As we generate more images, sounds, and so on, gather them here.
 
-Our godot projects (assuming more than one prototype) live under `godot/`. The 2D port of the live game is [`godot/woe-2d/`](godot/woe-2d/). [`godot/woe-prototype/`](godot/woe-prototype/) remains the earlier 3D prototype. A hello-world using Bevy is found under `bevy/hello-world/`. We may add an area for `fyrox/` at some point to give it a shake.
+Our godot projects (assuming more than one prototype) live under `godot/`. The 2D port of the live game is [`godot/woe-2d/`](godot/woe-2d/). Play runs `main.tscn` (hidden source, a visible copy, and neighbor hints). Open `fog_layer.tscn` for the alternate: the terrain and the fog are painted on the layers, so the editor shows the patch, and play lifts the fog cell by cell. How to open each scene is in [`godot/woe-2d/README.md`](godot/woe-2d/README.md). [`godot/woe-prototype/`](godot/woe-prototype/) remains the earlier 3D prototype. A hello-world using Bevy is found under `bevy/hello-world/`. We may add an area for `fyrox/` at some point to give it a shake.
 
 ## Objectives
 
