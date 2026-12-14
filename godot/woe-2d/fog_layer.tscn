@@ -1,45 +1,57 @@
-[gd_scene load_steps=5 format=3 uid="uid://bwoe2dfoglayer"]
+[gd_scene format=4 uid="uid://bwoe2dfoglayer"]
 
 [ext_resource type="Script" uid="uid://cebsrqvxn5e83" path="res://fog_layer.gd" id="1_fog"]
-[ext_resource type="Texture2D" uid="uid://drpa7clwaclfw" path="res://art/terrain_sheet.png" id="2_terrain"]
-[ext_resource type="Texture2D" uid="uid://bj0w2m8q8b53f" path="res://art/fog.png" id="3_fog"]
+[ext_resource type="Shader" uid="uid://do76t5c4n6dg3" path="res://hex_edge.gdshader" id="2_3icgs"]
+[ext_resource type="TileSet" path="res://hex_tileset.tres" id="3_rw3h4"]
 [ext_resource type="Texture2D" uid="uid://cbto03ple7kky" path="res://art/avatar.png" id="4_avatar"]
 
-[node name="FogLayer" type="Node2D"]
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_owb4x"]
+shader = ExtResource("2_3icgs")
+shader_parameter/columns = 3.0
+shader_parameter/tile_size = Vector2(84, 96)
+shader_parameter/bleed_px = 1.15
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ghc60"]
+shader = ExtResource("2_3icgs")
+shader_parameter/columns = 1.0
+shader_parameter/tile_size = Vector2(84, 96)
+shader_parameter/bleed_px = 1.15
+
+[node name="FogLayer" type="Node2D" unique_id=653454234]
 script = ExtResource("1_fog")
-terrain_sheet = ExtResource("2_terrain")
-fog_texture = ExtResource("3_fog")
-tile_size = Vector2i(84, 96)
-terrain_columns = 3
 start = Vector2i(0, 0)
-patch = Array[Vector2i]([Vector2i(0, 0), Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 1), Vector2i(0, 1)])
-patch_atlas = Array[Vector2i]([Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 0)])
 
-[node name="Terrain" type="TileMapLayer" parent="."]
+[node name="Terrain" type="TileMapLayer" parent="." unique_id=1401853908]
 texture_filter = 1
+material = SubResource("ShaderMaterial_owb4x")
+tile_map_data = PackedByteArray("AAAAAAAAAAAAAAAAAAD//wAAAAABAAAAAAD/////AAACAAAAAAAAAP//AAAAAAAAAAABAAAAAAAAAAAAAAD//wEAAAAAAAAAAAAAAAEAAAAAAAAAAAA=")
+tile_set = ExtResource("3_rw3h4")
 
-[node name="Fog" type="TileMapLayer" parent="."]
+[node name="Fog" type="TileMapLayer" parent="." unique_id=555963428]
 z_index = 1
 texture_filter = 1
+material = SubResource("ShaderMaterial_ghc60")
+tile_map_data = PackedByteArray("AAAAAAAAAQAAAAAAAAD//wAAAQAAAAAAAAD/////AQAAAAAAAAAAAP//AQAAAAAAAAABAAAAAQAAAAAAAAD//wEAAQAAAAAAAAAAAAEAAQAAAAAAAAA=")
+tile_set = ExtResource("3_rw3h4")
 
-[node name="Avatar" type="Sprite2D" parent="."]
+[node name="Avatar" type="Sprite2D" parent="." unique_id=1136740168]
 z_index = 2
 texture_filter = 1
 texture = ExtResource("4_avatar")
 offset = Vector2(0, -22)
 
-[node name="Camera2D" type="Camera2D" parent="Avatar"]
+[node name="Camera2D" type="Camera2D" parent="Avatar" unique_id=438899289]
 zoom = Vector2(1.65, 1.65)
 position_smoothing_enabled = true
 position_smoothing_speed = 8.0
 
-[node name="UI" type="CanvasLayer" parent="."]
+[node name="UI" type="CanvasLayer" parent="." unique_id=1388671495]
 
-[node name="Status" type="Label" parent="UI"]
+[node name="Status" type="Label" parent="UI" unique_id=621532999]
 offset_left = 16.0
 offset_top = 60.0
 offset_right = 520.0
 offset_bottom = 92.0
-theme_override_colors/font_color = Color(0.93, 0.95, 0.9, 1)
 theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.93, 0.95, 0.9, 1)
 text = "Fog layer"

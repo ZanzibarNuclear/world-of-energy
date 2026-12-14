@@ -1,0 +1,24 @@
+[gd_resource type="TileSet" format=3]
+
+[ext_resource type="Texture2D" uid="uid://drpa7clwaclfw" path="res://art/terrain_sheet.png" id="1_0bv2f"]
+[ext_resource type="Texture2D" uid="uid://bj0w2m8q8b53f" path="res://art/fog.png" id="2_h2wi5"]
+
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_i7r5u"]
+texture = ExtResource("1_0bv2f")
+texture_region_size = Vector2i(84, 96)
+0:0/0 = 0
+1:0/0 = 0
+2:0/0 = 0
+
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_bcc0x"]
+texture = ExtResource("2_h2wi5")
+texture_region_size = Vector2i(84, 96)
+0:0/0 = 0
+
+[resource]
+tile_shape = 3
+tile_layout = 0
+tile_offset_axis = 0
+tile_size = Vector2i(84, 96)
+sources/0 = SubResource("TileSetAtlasSource_i7r5u")
+sources/1 = SubResource("TileSetAtlasSource_bcc0x")

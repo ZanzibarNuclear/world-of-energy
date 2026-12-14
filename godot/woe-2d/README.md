@@ -22,7 +22,9 @@ Do not pass `--headless`. That display does not draw the map. Shots land in `sho
 
 ## Fog layer
 
-`fog_layer.tscn` is a separate scene so the two reveals can be compared. A terrain `TileMapLayer` holds a small patch (the start cell and its six neighbors), using `art/terrain_sheet.png`. A fog `TileMapLayer` using `art/fog.png` is drawn on top of every cell in that patch. The same stick figure walks with the same neighbor keys. Entering a cell erases that cell's fog and leaves it clear. Cells the figure has not entered stay fogged.
+`fog_layer.tscn` is a separate scene so the two reveals can be compared. The patch is painted on the nodes, so the editor shows it. Terrain holds the start cell and its six neighbors (`hex_tileset.tres`: Hexagon, Horizontal, Stacked, 84×96, art from `art/terrain_sheet.png`). Fog holds the same cells (`art/fog.png`) and draws on top. The eye icon on Fog shows the terrain underneath. `main.tscn` still builds its cells in script, so those layers are empty until you press Play.
+
+The painted terrain stays in place while the scene runs. The figure is already standing on the center cell, so that cell's fog is removed at the start. Each step removes the fog on the cell you enter and leaves it off. Cells the figure has not entered stay fogged.
 
 ```bash
 godot --path godot/woe-2d res://fog_layer.tscn
